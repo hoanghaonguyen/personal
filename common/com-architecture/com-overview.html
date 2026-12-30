@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bản đồ module COM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: một cột tài liệu kỹ thuật, sơ đồ rộng hơn văn bản; COM luôn mang màu accent, sự kiện Kafka mang màu teal. */
+:root {
+  --bg: #F3F5F8;
+  --surface: #FFFFFF;
+  --fg: #16202C;
+  --muted: #5A6577;
+  --line: #D2D8E1;
+  --faint: #E8ECF2;
+  --accent: #1D5BD8;
+  --accent-soft: #E3EBFC;
+  --event: #0B7D70;
+  --event-soft: #DCF1EE;
+  --warn: #965800;
+  --warn-soft: #FFF0D4;
+  --crit: #B02E28;
+  --crit-soft: #FBE5E3;
+  --f-display: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E131A; --surface: #151C26; --fg: #E5E9EF; --muted: #98A3B3; --line: #2A3443; --faint: #1B2330;
+    --accent: #6E9CFF; --accent-soft: #19284A; --event: #3DC2B2; --event-soft: #10322F;
+    --warn: #F0B54C; --warn-soft: #3A2B10; --crit: #FF7B71; --crit-soft: #3E1918;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E131A; --surface: #151C26; --fg: #E5E9EF; --muted: #98A3B3; --line: #2A3443; --faint: #1B2330;
+  --accent: #6E9CFF; --accent-soft: #19284A; --event: #3DC2B2; --event-soft: #10322F;
+  --warn: #F0B54C; --warn-soft: #3A2B10; --crit: #FF7B71; --crit-soft: #3E1918;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 15.5px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; font-weight: 700; }
+h2 { font-size: 1.55rem; font-weight: 700; line-height: 1.25; }
+h3 { font-size: 1.02rem; font-weight: 600; line-height: 1.3; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+code { background: var(--faint); padding: 0.08em 0.38em; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.section { display: flex; flex-direction: column; gap: 18px; }
+.section-head { display: flex; flex-direction: column; gap: 8px; }
+.muted { color: var(--muted); }
+
+/* Hero */
+.hero { display: flex; flex-direction: column; gap: 18px; }
+.lead { font-size: 1.12rem; line-height: 1.6; max-width: 62ch; }
+.stamp { font: 400 12.5px/1.4 var(--f-mono); color: var(--muted); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 6px 0 0; }
+.facts div { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.facts dt { font: 500 11px/1.2 var(--f-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; }
+.toc a { font: 500 13px/1 var(--f-body); color: var(--fg); text-decoration: none; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.toc a:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Diagrams */
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.canvas { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; }
+.canvas svg { display: block; width: 100%; min-width: 780px; height: auto; }
+figcaption { font-size: 14px; color: var(--muted); max-width: 80ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px 20px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 14px; border-radius: 3px; border: 1.5px solid var(--line); background: var(--surface); display: inline-block; }
+.sw.com { background: var(--accent-soft); border-color: var(--accent); }
+.sw.ext { background: var(--faint); }
+.sw.evt { background: var(--event-soft); border-color: var(--event); }
+.sw.dash { border-style: dashed; border-color: var(--muted); }
+
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.3; }
+svg .box-com { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+svg .box-ext { fill: var(--faint); stroke: var(--line); stroke-width: 1.3; }
+svg .box-evt { fill: var(--event-soft); stroke: var(--event); stroke-width: 1.6; }
+svg .box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.4; stroke-dasharray: 5 4; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .grp { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+svg .band-t { fill: var(--accent-soft); opacity: 0.45; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; }
+svg .band-p { fill: var(--faint); stroke: var(--line); stroke-width: 1; }
+svg .band { fill: var(--faint); opacity: 0.6; }
+svg .note { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+svg .t { fill: var(--fg); font: 600 13px var(--f-body); }
+svg .s { fill: var(--muted); font: 400 11px var(--f-mono); }
+svg .l { fill: var(--muted); font: 500 11px var(--f-mono); }
+svg .l-e { fill: var(--event); font: 500 11px var(--f-mono); }
+svg .num { fill: var(--accent); font: 700 13px var(--f-mono); }
+svg .phase { fill: var(--accent); font: 600 12px var(--f-body); letter-spacing: 0.04em; }
+svg .edge { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+svg .edge-a { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+svg .edge-e { fill: none; stroke: var(--event); stroke-width: 1.6; stroke-dasharray: 6 4; }
+svg .edge-r { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 4 4; }
+svg .life { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 5; }
+svg .mk { fill: var(--muted); }
+svg .mk-a { fill: var(--accent); }
+svg .mk-e { fill: var(--event); }
+
+/* Capability cards */
+.caps { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 14px; }
+.cap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cap p { font-size: 14.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.chips code { font-size: 11.5px; background: var(--accent-soft); color: var(--fg); }
+
+/* Data layout */
+.db { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.db-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.db-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.schema { border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.schema.pub { background: var(--faint); border: 1px solid var(--line); }
+.schema.ten { background: var(--accent-soft); border: 1.5px dashed var(--accent); }
+.schema h3 { font-family: var(--f-mono); font-size: 14px; font-weight: 500; }
+.tgroup { display: flex; flex-direction: column; gap: 4px; }
+.tgroup .eyebrow { color: var(--muted); font-size: 10.5px; }
+.tlist { display: flex; flex-wrap: wrap; gap: 5px; }
+.tlist code { background: var(--surface); font-size: 11.5px; }
+.clone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; font: 500 11.5px/1.4 var(--f-mono); color: var(--accent); max-width: 140px; }
+.clone .arrow { font-size: 22px; line-height: 1; }
+.template { font: 400 12.5px/1.5 var(--f-body); color: var(--muted); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font: 500 11.5px/1.3 var(--f-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--faint); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 500; white-space: nowrap; }
+
+/* Risks */
+.risks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.risk { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: start; }
+.risk p { font-size: 14.5px; grid-column: 2; }
+.risk .where { grid-column: 2; font: 400 12px/1.5 var(--f-mono); color: var(--muted); overflow-wrap: anywhere; }
+.risk strong { grid-column: 2; font-weight: 600; }
+.pill { grid-row: 1 / span 3; font: 600 11px/1 var(--f-mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 6px 9px; border-radius: 999px; white-space: nowrap; }
+.pill.high { background: var(--crit-soft); color: var(--crit); }
+.pill.mid { background: var(--warn-soft); color: var(--warn); }
+.pill.low { background: var(--faint); color: var(--muted); }
+
+.unknowns { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 80ch; }
+footer { border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--muted); }
+footer ul { margin: 0; padding-left: 18px; font: 400 12px/1.7 var(--f-mono); overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .db-grid { grid-template-columns: minmax(0, 1fr); }
+  .clone { max-width: none; flex-direction: row; }
+  .clone .arrow { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- Shared arrowheads for every diagram -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-a" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ar-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-e" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+  <header class="hero">
+    <span class="eyebrow">CLT Office · nền tảng dùng chung</span>
+    <h1>Module COM</h1>
+    <p class="lead">COM là lõi nền tảng của CLT Office, một hệ SaaS ERP nhiều tenant. Kế toán, bán hàng, nhân sự và thông báo đều không tự lo đăng nhập, tenant hay phân quyền. Các module này dựa vào COM cho mọi việc đó.</p>
+    <dl class="facts">
+      <div><dt>Repo</dt><dd><code>com-service</code> · <code>com-bff</code> · <code>com-proto</code></dd></div>
+      <div><dt>Giao tiếp</dt><dd>gRPC <code>:50051</code> · REST <code>/api/com</code></dd></div>
+      <div><dt>Dữ liệu</dt><dd>1 PostgreSQL, mỗi tenant 1 schema</dd></div>
+      <div><dt>Token</dt><dd>JWT RS256, access 5 phút</dd></div>
+      <div><dt>Sự kiện</dt><dd>Outbox → Kafka mỗi 10 giây</dd></div>
+    </dl>
+    <nav class="toc" aria-label="Mục lục">
+      <a href="#kien-truc">Kiến trúc</a>
+      <a href="#nhiem-vu">Trách nhiệm</a>
+      <a href="#du-lieu">Dữ liệu tenant</a>
+      <a href="#luong-request">Đăng nhập &amp; request</a>
+      <a href="#phan-quyen">Phân quyền</a>
+      <a href="#tao-tenant">Tạo tenant</a>
+      <a href="#ai-dung">Ai dùng COM</a>
+      <a href="#rui-ro">Rủi ro &amp; lệch spec</a>
+    </nav>
+    <p class="stamp">Cập nhật 26/10/2026 · đọc source tĩnh, chưa chạy test hay app</p>
+  </header>
+
+  <!-- ============ ARCHITECTURE ============ -->
+  <section class="section" id="kien-truc">
+    <div class="section-head">
+      <span class="eyebrow">Vị trí trong hệ thống</span>
+      <h2>COM đứng giữa mọi frontend và mọi module</h2>
+      <p><code>com-bff</code> là cổng REST cho màn hình quản trị và đăng nhập. <code>com-service</code> chỉ nói gRPC, giữ dữ liệu trong PostgreSQL và phát sự kiện ra Kafka. Các module khác gọi COM qua gRPC, nghe sự kiện của COM, và tự xác minh token do COM ký bằng public key.</p>
+    </div>
+    <figure>
+      <div class="canvas">
+        <svg viewBox="0 0 1010 465" role="img" aria-label="Sơ đồ kiến trúc: trình duyệt vào host-fe, các remote com-fe và acc-fe gọi com-bff và acc-bff; com-bff gọi com-service, ntfc-service và acc-service qua gRPC; com-service ghi PostgreSQL và phát sự kiện qua Kafka tới acc-service, ntfc-service và nhận sự kiện từ hr-x-core.">
+          <!-- remotes group -->
+          <rect class="grp" x="10" y="186" width="190" height="192" rx="10"/>
+          <text class="l" x="20" y="202">remotes</text>
+
+          <!-- column A: frontends -->
+          <rect class="box" x="20" y="28" width="170" height="44" rx="8"/>
+          <text class="t" x="105" y="55" text-anchor="middle">Trình duyệt</text>
+          <rect class="box" x="20" y="108" width="170" height="58" rx="8"/>
+          <text class="t" x="105" y="132" text-anchor="middle">host-fe</text>
+          <text class="s" x="105" y="152" text-anchor="middle">shell · login · menu</text>
+          <rect class="box-com dash" x="20" y="212" width="170" height="44" rx="8"/>
+          <text class="t" x="105" y="231" text-anchor="middle">com-fe</text>
+          <text class="s" x="105" y="247" text-anchor="middle">màn hình quản trị COM</text>
+          <rect class="box" x="20" y="268" width="170" height="44" rx="8"/>
+          <text class="t" x="105" y="287" text-anchor="middle">acc-fe</text>
+          <text class="s" x="105" y="303" text-anchor="middle">kế toán</text>
+          <rect class="box-ext" x="20" y="324" width="170" height="44" rx="8"/>
+          <text class="t" x="105" y="343" text-anchor="middle">sale-fe · hr-x</text>
+          <text class="s" x="105" y="359" text-anchor="middle">remote khác</text>
+
+          <path class="edge" d="M105,72 V106" marker-end="url(#ar)"/>
+          <path class="edge" d="M105,166 V184" marker-end="url(#ar)"/>
+          <text class="l" x="113" y="180">nạp remote</text>
+
+          <!-- column B: BFFs -->
+          <rect class="box-com" x="300" y="112" width="200" height="118" rx="8"/>
+          <text class="t" x="400" y="138" text-anchor="middle">com-bff</text>
+          <text class="s" x="400" y="158" text-anchor="middle">REST /api/com · :9091</text>
+          <text class="s" x="400" y="178" text-anchor="middle">AuthGuard</text>
+          <text class="s" x="400" y="196" text-anchor="middle">PermissionGuard</text>
+          <text class="s" x="400" y="214" text-anchor="middle">SSE thông báo</text>
+          <rect class="box-ext" x="300" y="400" width="200" height="50" rx="8"/>
+          <text class="t" x="400" y="421" text-anchor="middle">acc-bff</text>
+          <text class="s" x="400" y="439" text-anchor="middle">verify JWT bằng public key</text>
+
+          <path class="edge-a" d="M190,138 H298" marker-end="url(#ar-a)"/>
+          <text class="l" x="245" y="131" text-anchor="middle">login · menu</text>
+          <path class="edge-a" d="M190,234 H245 V200 H298" marker-end="url(#ar-a)"/>
+          <text class="l" x="248" y="252" text-anchor="middle">REST + JWT</text>
+          <path class="edge" d="M190,290 H262 V425 H298" marker-end="url(#ar)"/>
+          <text class="l" x="268" y="364">REST</text>
+
+          <!-- column C: services -->
+          <rect class="box-ext" x="590" y="28" width="210" height="58" rx="8"/>
+          <text class="t" x="695" y="52" text-anchor="middle">ntfc-service</text>
+          <text class="s" x="695" y="72" text-anchor="middle">email · in-app · SMTP</text>
+          <rect class="box-com" x="590" y="112" width="210" height="118" rx="8"/>
+          <text class="t" x="695" y="138" text-anchor="middle">com-service</text>
+          <text class="s" x="695" y="158" text-anchor="middle">gRPC :50051</text>
+          <text class="s" x="695" y="178" text-anchor="middle">TenantSchemaInterceptor</text>
+          <text class="s" x="695" y="196" text-anchor="middle">29 module NestJS</text>
+          <text class="s" x="695" y="214" text-anchor="middle">outbox · cron jobs</text>
+          <rect class="box-ext" x="590" y="300" width="210" height="76" rx="8"/>
+          <text class="t" x="695" y="328" text-anchor="middle">acc-service</text>
+          <text class="s" x="695" y="348" text-anchor="middle">verify JWT · gọi COM</text>
+          <rect class="box-ext dash" x="590" y="400" width="210" height="50" rx="8"/>
+          <text class="t" x="695" y="421" text-anchor="middle">hr-x-core</text>
+          <text class="s" x="695" y="439" text-anchor="middle">HRM · repo ngoài</text>
+
+          <path class="edge-a" d="M500,150 H588" marker-end="url(#ar-a)"/>
+          <text class="l" x="545" y="143" text-anchor="middle">gRPC</text>
+          <path class="edge" d="M470,112 V57 H588" marker-end="url(#ar)"/>
+          <text class="l" x="530" y="51" text-anchor="middle">proxy ntfc</text>
+          <path class="edge" d="M470,230 V320 H588" marker-end="url(#ar)"/>
+          <text class="l" x="530" y="314" text-anchor="middle">check khóa sổ</text>
+          <path class="edge" d="M500,425 H560 V360 H588" marker-end="url(#ar)"/>
+          <text class="l" x="530" y="418" text-anchor="middle">gRPC</text>
+          <path class="edge-a" d="M695,300 V232" marker-end="url(#ar-a)"/>
+          <text class="l" x="688" y="270" text-anchor="end">employee · user · audit</text>
+
+          <!-- column D: data -->
+          <rect class="box" x="870" y="122" width="130" height="108" rx="6"/>
+          <ellipse class="box" cx="935" cy="122" rx="65" ry="10"/>
+          <text class="t" x="935" y="156" text-anchor="middle">PostgreSQL</text>
+          <text class="s" x="935" y="176" text-anchor="middle">public</text>
+          <text class="s" x="935" y="194" text-anchor="middle">saas_&lt;co&gt; × N</text>
+          <text class="s" x="935" y="212" text-anchor="middle">1 database</text>
+          <path class="edge-a" d="M800,170 H868" marker-end="url(#ar-a)"/>
+          <text class="l" x="835" y="163" text-anchor="middle">SQL</text>
+
+          <rect class="box-evt" x="870" y="300" width="130" height="90" rx="8"/>
+          <text class="t" x="935" y="324" text-anchor="middle">Kafka</text>
+          <text class="s" x="935" y="344" text-anchor="middle">*.com.user</text>
+          <text class="s" x="935" y="362" text-anchor="middle">*.com.tenant</text>
+          <text class="s" x="935" y="380" text-anchor="middle">*.hrm.employee</text>
+
+          <path class="edge-e" d="M800,212 H840 V340 H868" marker-end="url(#ar-e)"/>
+          <text class="l-e" x="846" y="262">outbox</text>
+          <text class="l-e" x="846" y="276">10s</text>
+          <path class="edge-e" d="M870,365 H802" marker-end="url(#ar-e)"/>
+          <text class="l-e" x="836" y="384" text-anchor="middle">tenant.*</text>
+          <path class="edge-e" d="M1000,320 H1005 V57 H802" marker-end="url(#ar-e)"/>
+          <text class="l-e" x="900" y="51" text-anchor="middle">user.*</text>
+          <path class="edge-e" d="M800,425 H935 V392" marker-end="url(#ar-e)"/>
+          <text class="l-e" x="862" y="419" text-anchor="middle">hrm.employee</text>
+        </svg>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="sw com"></i>Thuộc COM</span>
+        <span><i class="sw ext"></i>Module khác</span>
+        <span><i class="sw evt"></i>Sự kiện Kafka (đường nét đứt teal)</span>
+        <span><i class="sw dash"></i>Repo không có trong workspace</span>
+      </div>
+      <figcaption>COM có hai đường ra: gRPC đồng bộ (xanh) cho các truy vấn cần câu trả lời ngay, và outbox → Kafka (teal) để báo cho module khác khi user hoặc tenant thay đổi. Ngoài COM, chỉ <code>acc-service</code> gọi gRPC vào <code>com-service</code>. <code>com-bff</code> gọi ngược sang <code>acc-service</code> để hỏi currency còn được dùng không và ngày có nằm trong kỳ đã khóa sổ không.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ CAPABILITIES ============ -->
+  <section class="section" id="nhiem-vu">
+    <div class="section-head">
+      <span class="eyebrow">Trách nhiệm</span>
+      <h2>Tám việc COM làm cho cả hệ thống</h2>
+      <p>Mỗi thẻ ghi những bảng chính nắm dữ liệu của trách nhiệm đó.</p>
+    </div>
+    <div class="caps">
+      <article class="cap">
+        <h3>Định danh &amp; đăng nhập</h3>
+        <p>Nơi duy nhất giữ private key để ký JWT. Lo login, refresh token xoay vòng, logout, quên và đặt lại mật khẩu. Sai 5 lần trong 15 phút thì khóa tài khoản.</p>
+        <div class="chips"><code>com_usr</code><code>com_auth_tkn</code></div>
+      </article>
+      <article class="cap">
+        <h3>Quản lý tenant</h3>
+        <p>Đăng ký công ty, cấp module và menu kèm ngày hiệu lực, clone schema <code>saas_&lt;co&gt;</code>, tạo owner <code>&lt;co&gt;_admin</code>.</p>
+        <div class="chips"><code>com_co</code><code>com_acc_mnu</code></div>
+      </article>
+      <article class="cap">
+        <h3>Phân quyền menu &amp; nút</h3>
+        <p>Giữ cây menu của mọi module (ACC, HRM, Notification, SEOYOUNG). Quyền đi theo chuỗi role → menu → nút và được kiểm bằng <code>CheckUserPermission</code>.</p>
+        <div class="chips"><code>com_mnu</code><code>com_acc_role</code><code>com_acc_role_btn</code></div>
+      </article>
+      <article class="cap">
+        <h3>Master data dùng chung</h3>
+        <p>Mã dùng chung, tiền tệ và tỷ giá (job đồng bộ Vietcombank), quốc gia, 11 danh mục hành chính, ngân hàng.</p>
+        <div class="chips"><code>com_mst_cd</code><code>com_exch_rate</code><code>com_bank</code></div>
+      </article>
+      <article class="cap">
+        <h3>Tổ chức &amp; nhân viên</h3>
+        <p>Sơ đồ tổ chức, hồ sơ nhân viên, liên kết nhân viên với tài khoản. Nhận dữ liệu nhân viên đồng bộ từ HRM qua Kafka.</p>
+        <div class="chips"><code>adm_orz</code><code>com_emp</code></div>
+      </article>
+      <article class="cap">
+        <h3>Đa ngôn ngữ</h3>
+        <p>Ngôn ngữ, language key theo từng module và bản dịch. Thứ tự chọn ngôn ngữ: user → company → hệ thống.</p>
+        <div class="chips"><code>com_lng_k</code><code>com_lng_k_tr</code></div>
+      </article>
+      <article class="cap">
+        <h3>Audit log</h3>
+        <p>Ghi sau khi transaction commit, không sửa được, giữ 12 tháng. Module khác gửi log qua gRPC <code>RecordAuditLog</code>.</p>
+        <div class="chips"><code>com_adt_log</code></div>
+      </article>
+      <article class="cap">
+        <h3>Sự kiện &amp; tích hợp</h3>
+        <p>Outbox → Kafka cho sự kiện user và tenant. Còn là nơi lưu trạng thái saga và log API cho các module MRP, LGS (bên gọi không có trong workspace).</p>
+        <div class="chips"><code>com_evnt_otbx</code><code>com_saga</code><code>com_api</code></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ DATA LAYOUT ============ -->
+  <section class="section" id="du-lieu">
+    <div class="section-head">
+      <span class="eyebrow">Mô hình nhiều tenant</span>
+      <h2>Một database, mỗi công ty một schema</h2>
+      <p>Tenant được chọn theo <code>usrCoCd</code> trong JWT. <code>SUPER_ADMIN</code> dùng schema <code>public</code>, còn lại dùng <code>saas_&lt;lower(co_cd)&gt;</code>. README của <code>com-service</code> vẫn ghi "mỗi tenant một database", nhưng code đã chuyển sang mô hình schema.</p>
+    </div>
+    <figure>
+      <div class="db">
+        <div class="db-head">
+          <h3>PostgreSQL · 1 database</h3>
+          <span class="template">Template: <code>saas_template_com</code>, 24 bảng, chỉ có cấu trúc, không có dữ liệu</span>
+        </div>
+        <div class="db-grid">
+          <div class="schema pub">
+            <h3>public · dùng chung</h3>
+            <div class="tgroup"><span class="eyebrow">Tenant &amp; định danh</span><div class="tlist"><code>com_co</code><code>com_usr (bản bóng)</code><code>com_auth_tkn</code><code>com_sys_cfg</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Master của phân quyền</span><div class="tlist"><code>com_mnu</code><code>com_btn</code><code>com_mnu_btn</code><code>com_acc_mnu</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Master data</span><div class="tlist"><code>com_mst_cd · co_id</code><code>com_sub_cd</code><code>com_exch</code><code>com_cnt</code><code>com_lng*</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Hạ tầng</span><div class="tlist"><code>com_saga</code><code>com_api</code><code>com_adt_log</code><code>com_evnt_otbx</code></div></div>
+          </div>
+          <div class="clone" aria-hidden="true">
+            <span class="arrow">→</span>
+            <span>CREATE SCHEMA<br>+ LIKE … INCLUDING ALL</span>
+          </div>
+          <div class="schema ten">
+            <h3>saas_&lt;co&gt; · mỗi tenant</h3>
+            <div class="tgroup"><span class="eyebrow">Người dùng &amp; quyền</span><div class="tlist"><code>com_usr (bản chính, mật khẩu)</code><code>com_role</code><code>com_usr_role</code><code>com_acc_role</code><code>com_acc_role_btn</code><code>com_mnu_ovr</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Tổ chức</span><div class="tlist"><code>adm_orz</code><code>com_emp</code><code>com_modi_log</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Master data riêng</span><div class="tlist"><code>com_use_exch</code><code>com_exch_rate</code><code>com_ntn … com_ward</code><code>com_bank</code></div></div>
+            <div class="tgroup"><span class="eyebrow">Hạ tầng</span><div class="tlist"><code>com_adt_log</code><code>com_evnt_otbx</code></div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>Mỗi user có hai dòng: bản bóng ở <code>public.com_usr</code> để màn quản trị liệt kê user của mọi tenant, và bản chính có mật khẩu trong schema của tenant. Grant menu nằm ở <code>public.com_acc_mnu</code>, còn role của tenant chỉ tham chiếu tới nó qua <code>acc_id</code>.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ REQUEST FLOW ============ -->
+  <section class="section" id="luong-request">
+    <div class="section-head">
+      <span class="eyebrow">Luồng tiêu biểu</span>
+      <h2>Đăng nhập, rồi mỗi request được kiểm hai lần</h2>
+      <p><code>com-bff</code> không tự xác minh JWT. Mọi request có token đều được gửi sang <code>com-service</code> để kiểm tra, sau đó kiểm quyền theo menu đang mở.</p>
+    </div>
+    <figure>
+      <div class="canvas">
+        <svg viewBox="0 0 900 490" role="img" aria-label="Sơ đồ tuần tự: frontend gọi com-bff để login, com-bff gọi com-service, com-service đọc com_co và com_usr rồi trả JWT; các request sau đi qua VerifyToken và CheckUserPermission trước khi chạy nghiệp vụ trên schema của tenant.">
+          <rect class="band" x="0" y="54" width="900" height="216" rx="6"/>
+          <rect class="band" x="0" y="280" width="900" height="200" rx="6"/>
+          <text class="phase" x="890" y="72" text-anchor="end">1 · Đăng nhập</text>
+          <text class="phase" x="890" y="298" text-anchor="end">2 · Mỗi request sau đó</text>
+
+          <rect class="box" x="10" y="10" width="160" height="34" rx="6"/>
+          <text class="t" x="90" y="32" text-anchor="middle">Frontend</text>
+          <rect class="box-com" x="250" y="10" width="160" height="34" rx="6"/>
+          <text class="t" x="330" y="32" text-anchor="middle">com-bff</text>
+          <rect class="box-com" x="510" y="10" width="160" height="34" rx="6"/>
+          <text class="t" x="590" y="32" text-anchor="middle">com-service</text>
+          <rect class="box-ext" x="730" y="10" width="140" height="34" rx="6"/>
+          <text class="t" x="800" y="32" text-anchor="middle">PostgreSQL</text>
+
+          <line class="life" x1="90" y1="44" x2="90" y2="480"/>
+          <line class="life" x1="330" y1="44" x2="330" y2="480"/>
+          <line class="life" x1="590" y1="44" x2="590" y2="480"/>
+          <line class="life" x1="800" y1="44" x2="800" y2="480"/>
+
+          <path class="edge" d="M90,92 H327" marker-end="url(#ar)"/>
+          <text class="l" x="210" y="86" text-anchor="middle">POST /auth/login + coCd</text>
+          <path class="edge-a" d="M330,122 H587" marker-end="url(#ar-a)"/>
+          <text class="l" x="460" y="116" text-anchor="middle">Login · metadata usrCoCd</text>
+          <path class="edge" d="M590,152 H797" marker-end="url(#ar)"/>
+          <text class="l" x="695" y="146" text-anchor="middle">com_co → saas_x.com_usr</text>
+          <rect class="note" x="598" y="164" width="196" height="38" rx="5"/>
+          <text class="s" x="606" y="180">bcrypt · khóa 5 lần/15'</text>
+          <text class="s" x="606" y="195">kiểm trạng thái employee</text>
+          <path class="edge-r" d="M590,226 H333" marker-end="url(#ar)"/>
+          <text class="l" x="460" y="220" text-anchor="middle">access 5' + refresh 1d/30d</text>
+          <path class="edge-r" d="M330,256 H93" marker-end="url(#ar)"/>
+          <text class="l" x="210" y="250" text-anchor="middle">token · roles · lang</text>
+
+          <path class="edge" d="M90,320 H327" marker-end="url(#ar)"/>
+          <text class="l" x="210" y="314" text-anchor="middle">GET /api/com/… + Bearer</text>
+          <path class="edge-a" d="M330,350 H587" marker-end="url(#ar-a)"/>
+          <text class="l" x="460" y="344" text-anchor="middle">AuthGuard → VerifyToken</text>
+          <path class="edge-a" d="M330,380 H587" marker-end="url(#ar-a)"/>
+          <text class="l" x="460" y="374" text-anchor="middle">PermissionGuard → CheckUserPermission</text>
+          <path class="edge-a" d="M330,410 H587" marker-end="url(#ar-a)"/>
+          <text class="l" x="460" y="404" text-anchor="middle">RPC nghiệp vụ + Bearer</text>
+          <path class="edge" d="M590,440 H797" marker-end="url(#ar)"/>
+          <text class="l" x="695" y="434" text-anchor="middle">saas_&lt;co&gt;.* theo JWT</text>
+          <path class="edge-r" d="M330,468 H93" marker-end="url(#ar)"/>
+          <text class="l" x="210" y="462" text-anchor="middle">JSON</text>
+        </svg>
+      </div>
+      <figcaption>Access token sống 5 phút. Refresh token sống 1 ngày, hoặc 30 ngày nếu chọn "ghi nhớ"; mỗi refresh token chỉ dùng được một lần. Token được lưu trong bảng <code>com_auth_tkn</code>, không dùng Redis. <code>TenantSchemaInterceptor</code> đọc <code>usrCoCd</code> từ JWT để chọn schema, nhưng nếu metadata có <code>usrcocd</code> thì metadata thắng.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ RBAC ============ -->
+  <section class="section" id="phan-quyen">
+    <div class="section-head">
+      <span class="eyebrow">Phân quyền</span>
+      <h2>Quyền đi qua hai schema</h2>
+      <p>Một user thấy được một trang khi đi trọn chuỗi dưới đây, và grant của công ty với menu đó còn trong khoảng <code>vld_from</code>–<code>vld_to</code>. Khoảng hiệu lực này đóng vai trò license của module.</p>
+    </div>
+    <figure>
+      <div class="canvas">
+        <svg viewBox="0 0 960 250" role="img" aria-label="Chuỗi phân quyền: com_usr, com_usr_role, com_role, com_acc_role nằm trong schema tenant; com_acc_role tham chiếu com_acc_mnu bằng acc_id rồi tới com_mnu trong schema public; quyền nút đi từ com_acc_role sang com_acc_role_btn rồi tới com_btn.">
+          <rect class="band-t" x="10" y="14" width="630" height="222" rx="10"/>
+          <text class="l" x="24" y="34">schema saas_&lt;co&gt; · mỗi tenant</text>
+          <rect class="band-p" x="650" y="14" width="300" height="222" rx="10"/>
+          <text class="l" x="664" y="34">schema public · dùng chung</text>
+
+          <rect class="box" x="20" y="60" width="128" height="56" rx="8"/>
+          <text class="t" x="84" y="84" text-anchor="middle">com_usr</text>
+          <text class="s" x="84" y="102" text-anchor="middle">người dùng</text>
+          <rect class="box" x="178" y="60" width="128" height="56" rx="8"/>
+          <text class="t" x="242" y="84" text-anchor="middle">com_usr_role</text>
+          <text class="s" x="242" y="102" text-anchor="middle">user ↔ role</text>
+          <rect class="box" x="336" y="60" width="128" height="56" rx="8"/>
+          <text class="t" x="400" y="84" text-anchor="middle">com_role</text>
+          <text class="s" x="400" y="102" text-anchor="middle">role · is_adm</text>
+          <rect class="box-com" x="494" y="60" width="128" height="56" rx="8"/>
+          <text class="t" x="558" y="84" text-anchor="middle">com_acc_role</text>
+          <text class="s" x="558" y="102" text-anchor="middle">role ↔ menu</text>
+          <rect class="box-com" x="668" y="60" width="128" height="56" rx="8"/>
+          <text class="t" x="732" y="84" text-anchor="middle">com_acc_mnu</text>
+          <text class="s" x="732" y="102" text-anchor="middle">grant · hiệu lực</text>
+          <rect class="box" x="818" y="60" width="122" height="56" rx="8"/>
+          <text class="t" x="879" y="84" text-anchor="middle">com_mnu</text>
+          <text class="s" x="879" y="102" text-anchor="middle">cây menu</text>
+
+          <path class="edge" d="M148,88 H176" marker-end="url(#ar)"/>
+          <path class="edge" d="M306,88 H334" marker-end="url(#ar)"/>
+          <path class="edge" d="M464,88 H492" marker-end="url(#ar)"/>
+          <path class="edge-a" d="M622,88 H666" marker-end="url(#ar-a)"/>
+          <text class="l" x="644" y="80" text-anchor="middle">acc_id</text>
+          <path class="edge" d="M796,88 H816" marker-end="url(#ar)"/>
+
+          <rect class="box" x="494" y="160" width="128" height="56" rx="8"/>
+          <text class="t" x="558" y="184" text-anchor="middle">com_acc_role_btn</text>
+          <text class="s" x="558" y="202" text-anchor="middle">quyền nút</text>
+          <rect class="box" x="668" y="160" width="128" height="56" rx="8"/>
+          <text class="t" x="732" y="184" text-anchor="middle">com_btn</text>
+          <text class="s" x="732" y="202" text-anchor="middle">mã nút</text>
+          <path class="edge" d="M558,116 V158" marker-end="url(#ar)"/>
+          <path class="edge" d="M622,188 H666" marker-end="url(#ar)"/>
+          <text class="l" x="644" y="180" text-anchor="middle">btn_id</text>
+        </svg>
+      </div>
+      <figcaption>Platform operator (công ty <code>SUPER_ADMIN</code>) bỏ qua toàn bộ chuỗi này. Khi tạo tenant, role <code>SYS_ADMIN</code> chỉ nhận menu của COM, còn role <code>DEFAULT</code> nhận mọi module khác. Phía <code>com-bff</code>, <code>PermissionGuard</code> chỉ gọi kiểm tra khi handler có rule trong <code>permission-map.ts</code>.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ PROVISIONING ============ -->
+  <section class="section" id="tao-tenant">
+    <div class="section-head">
+      <span class="eyebrow">Luồng tiêu biểu</span>
+      <h2>Tạo tenant mới và báo cho các module khác</h2>
+      <p>Phía COM chạy đồng bộ trong một transaction. Các module khác nhận việc của mình qua Kafka và chạy sau, nên nếu ACC lỗi thì COM không biết để rollback.</p>
+    </div>
+    <figure>
+      <div class="canvas">
+        <svg viewBox="0 0 970 450" role="img" aria-label="Luồng tạo tenant: tám bước trong com-service, kết thúc bằng ghi outbox; job publisher đẩy lên Kafka; acc-service, ntfc-service và hr-x-core nhận sự kiện; hr-x-core phát hrm.employee để com-service upsert com_emp.">
+          <rect class="box-com" x="20" y="14" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="39">1</text><text class="t" x="60" y="39">createCompany · @Transactional</text>
+          <rect class="box" x="20" y="68" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="93">2</text><text class="t" x="60" y="93">Lưu com_co + grant com_acc_mnu</text>
+          <rect class="box" x="20" y="122" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="147">3</text><text class="t" x="60" y="147">Clone schema saas_&lt;co&gt; từ template</text>
+          <rect class="box" x="20" y="176" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="201">4</text><text class="t" x="60" y="201">Seed tiền tệ + danh mục hành chính</text>
+          <rect class="box" x="20" y="230" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="255">5</text><text class="t" x="60" y="255">Role SYS_ADMIN (COM) + DEFAULT</text>
+          <rect class="box" x="20" y="284" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="309">6</text><text class="t" x="60" y="309">Owner &lt;co&gt;_admin · mật khẩu tạm</text>
+          <rect class="box-warn" x="20" y="338" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="363">7</text><text class="t" x="60" y="363">Bucket + folder (lỗi chỉ ghi log)</text>
+          <rect class="box-evt" x="20" y="392" width="340" height="40" rx="7"/>
+          <text class="num" x="38" y="417">8</text><text class="t" x="60" y="417">Ghi outbox: tenant.*, user.created</text>
+
+          <path class="edge" d="M190,54 V66" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,108 V120" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,162 V174" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,216 V228" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,270 V282" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,324 V336" marker-end="url(#ar)"/>
+          <path class="edge" d="M190,378 V390" marker-end="url(#ar)"/>
+
+          <rect class="box-com" x="420" y="382" width="180" height="56" rx="8"/>
+          <text class="t" x="510" y="406" text-anchor="middle">OutboxPublisherJob</text>
+          <text class="s" x="510" y="425" text-anchor="middle">mỗi 10s · retry ≤ 10</text>
+          <path class="edge-e" d="M360,412 H418" marker-end="url(#ar-e)"/>
+
+          <rect class="box-com" x="420" y="280" width="180" height="56" rx="8"/>
+          <text class="t" x="510" y="304" text-anchor="middle">HrmEmployeeConsumer</text>
+          <text class="s" x="510" y="323" text-anchor="middle">upsert saas_&lt;co&gt;.com_emp</text>
+
+          <rect class="box-evt" x="640" y="14" width="56" height="424" rx="8"/>
+          <text class="t" transform="rotate(-90)" x="-226" y="666" text-anchor="middle">Kafka</text>
+          <text class="s" transform="rotate(-90)" x="-226" y="684" text-anchor="middle">{prefix}.com.* · .hrm.employee</text>
+
+          <path class="edge-e" d="M600,410 H638" marker-end="url(#ar-e)"/>
+          <path class="edge-e" d="M640,308 H602" marker-end="url(#ar-e)"/>
+
+          <rect class="box-ext" x="760" y="14" width="190" height="90" rx="8"/>
+          <text class="t" x="855" y="38" text-anchor="middle">acc-service</text>
+          <text class="s" x="855" y="58" text-anchor="middle">module_granted</text>
+          <text class="s" x="855" y="76" text-anchor="middle">→ clone schema ACC</text>
+          <text class="s" x="855" y="94" text-anchor="middle">profile_updated → sync</text>
+          <rect class="box-ext" x="760" y="134" width="190" height="90" rx="8"/>
+          <text class="t" x="855" y="158" text-anchor="middle">ntfc-service</text>
+          <text class="s" x="855" y="178" text-anchor="middle">user.* → hồ sơ nhận tin</text>
+          <text class="s" x="855" y="196" text-anchor="middle">forgot/reset → email</text>
+          <text class="s" x="855" y="214" text-anchor="middle">welcome → link đặt MK</text>
+          <rect class="box-ext dash" x="760" y="254" width="190" height="90" rx="8"/>
+          <text class="t" x="855" y="278" text-anchor="middle">hr-x-core</text>
+          <text class="s" x="855" y="298" text-anchor="middle">nhận module_granted</text>
+          <text class="s" x="855" y="316" text-anchor="middle">phát hrm.employee</text>
+
+          <path class="edge-e" d="M696,59 H758" marker-end="url(#ar-e)"/>
+          <path class="edge-e" d="M696,179 H758" marker-end="url(#ar-e)"/>
+          <path class="edge-e" d="M696,282 H758" marker-end="url(#ar-e)"/>
+          <path class="edge-e" d="M760,322 H698" marker-end="url(#ar-e)"/>
+        </svg>
+      </div>
+      <figcaption>Bước 7 có màu cảnh báo vì lỗi tạo bucket bị bỏ qua. Khi cấp thêm module cho tenant đã có schema, COM chỉ phát lại <code>tenant.module_granted</code>, và bên nhận phải tự xử lý trùng lặp (idempotent). <code>acc-service</code> hiện không kiểm danh sách <code>modules[]</code> có chứa ACC hay không.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ CONSUMERS ============ -->
+  <section class="section" id="ai-dung">
+    <div class="section-head">
+      <span class="eyebrow">Phụ thuộc</span>
+      <h2>Ai dùng COM, và dùng để làm gì</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Thành phần</th><th>Dùng COM để</th><th>Cách gọi</th></tr></thead>
+        <tbody>
+          <tr><td>host-fe</td><td>Đăng nhập, menu của tôi, ngôn ngữ, hộp thư thông báo</td><td>REST <code>/api/com</code></td></tr>
+          <tr><td>com-fe</td><td>Toàn bộ màn quản trị: tenant, user, role, menu, master data, notification. Tách khỏi acc-fe ngày 20/10/2026</td><td>REST <code>/api/com</code></td></tr>
+          <tr><td>acc-bff</td><td>Xác minh token do COM ký</td><td><code>JWT_PUBLIC_KEY</code></td></tr>
+          <tr><td>acc-service</td><td>Tên nhân viên và user trên chứng từ, danh mục ngân hàng, ghi audit; tự tạo schema ACC khi được cấp module</td><td>gRPC + Kafka <code>tenant.*</code></td></tr>
+          <tr><td>ntfc-service</td><td>Xác minh token; giữ hồ sơ người nhận; gửi email chào mừng, quên và đặt lại mật khẩu</td><td>JWT + Kafka <code>user.*</code></td></tr>
+          <tr><td>hr-x-core</td><td>Nhận tenant được cấp HRM; đẩy dữ liệu nhân viên về COM</td><td>Kafka</td></tr>
+          <tr><td>com-bff → acc-service</td><td>Hỏi currency còn được chứng từ dùng không, ngày có nằm trong kỳ đã khóa sổ không</td><td>gRPC <code>AccPackage</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ RISKS & SPEC DRIFT ============ -->
+  <section class="section" id="rui-ro">
+    <div class="section-head">
+      <span class="eyebrow">Cần team xác nhận</span>
+      <h2>Rủi ro thấy được từ code</h2>
+      <p>Các mục dưới đây suy ra từ việc đọc code, chưa được kiểm bằng test thực tế.</p>
+    </div>
+    <ul class="risks">
+      <li class="risk">
+        <span class="pill high">Cao</span>
+        <strong>Đổi hoặc reset mật khẩu của user khác, có thể chéo tenant</strong>
+        <p>Hai route này không có guard dành cho platform operator, rule phân quyền đặt <code>bypass: true</code>, và service lấy tenant từ chính user đích.</p>
+        <span class="where">com-bff admin-users.controller.ts:68-83 · com-service admin-user.service.ts:1308-1409</span>
+      </li>
+      <li class="risk">
+        <span class="pill high">Cao</span>
+        <strong>Tenant tự nâng giới hạn user/role hoặc tự đổi trạng thái</strong>
+        <p><code>PUT /companies/profile</code> đưa nguyên body vào <code>UpdateCompanyRequest</code>, mà request này có <code>max_usr</code> và <code>max_role</code>. Controller không có ValidationPipe, route không có rule phân quyền.</p>
+        <span class="where">com-bff companies.controller.ts:120-139 · com-service company.service.ts:767-808</span>
+      </li>
+      <li class="risk">
+        <span class="pill mid">Trung bình</span>
+        <strong>Token giả được chấp nhận ở tầng gRPC</strong>
+        <p><code>GrpcJwtGuard</code> nhận <code>mock-jwt-token-for-&lt;id&gt;</code> mà không xác minh. Mức độ nguy hiểm phụ thuộc vào việc port 50051 có lộ ra ngoài mạng nội bộ không.</p>
+        <span class="where">com-service grpc-jwt.guard.ts:36-47</span>
+      </li>
+      <li class="risk">
+        <span class="pill mid">Trung bình</span>
+        <strong>Dò được tài khoản và tenant</strong>
+        <p>Login báo trạng thái tenant và user trước khi kiểm mật khẩu. Forgot password trả <code>NOT_FOUND</code> khi email không tồn tại.</p>
+        <span class="where">com-service auth.service.ts:214-298, 829, 851</span>
+      </li>
+      <li class="risk">
+        <span class="pill mid">Trung bình</span>
+        <strong>Phân quyền com-bff mặc định cho qua</strong>
+        <p>Handler không có rule thì <code>PermissionGuard</code> cho qua. Các route employee, organization, administrative và nhiều route ghi tỷ giá đều không có rule.</p>
+        <span class="where">com-bff permission.guard.ts:22-23 · permission-map.ts</span>
+      </li>
+      <li class="risk">
+        <span class="pill low">Thấp</span>
+        <strong>Audit log từ ACC bị bỏ mất</strong>
+        <p>ACC gửi các area <code>OTHER_SLIP</code>, <code>PROFIT_LOSS_CARRYOVER</code>, <code>SALE_ORDER</code>, mà enum của COM không có nên entry bị bỏ qua.</p>
+        <span class="where">com-service audit-log.constant.ts · audit-log.writer.ts:108-116</span>
+      </li>
+    </ul>
+
+    <div class="section-head" style="margin-top: 18px;">
+      <h2>Spec trong acc-spec-kit nói khác code ở đâu</h2>
+      <p>Những điểm lệch lớn nhất. Bản đầy đủ có <code>file:line</code> nằm ở <code>notes/com-spec-vs-code.md</code>.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Chủ đề</th><th>Spec nói</th><th>Code đang làm</th></tr></thead>
+        <tbody>
+          <tr><td>Mô hình tenant</td><td>Schema-per-tenant để Phase 2</td><td>Đã chạy: 1 database, clone schema <code>saas_&lt;co&gt;</code></td></tr>
+          <tr><td>Tạo tenant</td><td>All-or-nothing, có saga</td><td>ACC/HRM chạy bất đồng bộ qua Kafka; lỗi bucket bị bỏ qua</td></tr>
+          <tr><td>Email tài khoản</td><td>Gửi mật khẩu tạm</td><td>Gửi link đặt mật khẩu (15 phút hoặc 24 giờ)</td></tr>
+          <tr><td>Phiên đăng nhập</td><td>Hết hạn khi không hoạt động</td><td>Không có idle timeout; access 5 phút, refresh có hạn tuyệt đối</td></tr>
+          <tr><td>License module</td><td>Có khái niệm trial</td><td>Chỉ có <code>vld_from</code>/<code>vld_to</code> trên từng grant menu</td></tr>
+          <tr><td>Xóa user</td><td>Xóa mềm, chỉ khi chưa từng login</td><td>Xóa cứng, không kiểm lần login cuối</td></tr>
+          <tr><td>Tỷ giá</td><td>Get Exchange Rate không ghi đè số nhập tay</td><td>Có <code>overwriteManual</code>; ACC vẫn đọc bảng legacy</td></tr>
+          <tr><td>Danh mục hành chính</td><td>8 danh mục, dùng chung</td><td>11 danh mục, mỗi tenant một bản</td></tr>
+          <tr><td>Email quên mật khẩu</td><td><code>com-bff</code> gọi <code>SendDirectEmail</code></td><td>Outbox → Kafka → <code>ntfc-service</code></td></tr>
+          <tr><td>Màn hình COM</td><td>Nằm trong acc-fe</td><td>Đã chuyển sang repo <code>com-fe</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <span class="eyebrow">Chưa xác minh được</span>
+      <h2>Những gì nằm ngoài workspace</h2>
+    </div>
+    <ul class="unknowns">
+      <li>Source của <code>com-fe</code>: banner trial/limit, ẩn nút, kiểm tra phía giao diện.</li>
+      <li><code>hr-x-core</code> làm gì với <code>com.user</code> và <code>com.tenant</code>.</li>
+      <li>Ai gọi <code>CommonSaga</code> và <code>CommonApi</code>, nhiều khả năng là BFF của MRP/LGS/MES/WMS.</li>
+      <li>Giá trị env thực tế ở các môi trường (<code>COM_OUTBOX_PUBLISH_ENABLED</code>, <code>COM_EXCH_RATE_SYNC_ENABLED</code>, <code>HRM_EMPLOYEE_SYNC_ENABLED</code>).</li>
+      <li>Port gRPC 50051 có lộ ra ngoài docker network không.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>Nguồn: đọc trực tiếp source của <code>clt-com</code>, <code>clt-accounting</code>, <code>clt-ntfc</code>, <code>clt-common/host-fe</code>, <code>clt-deployment</code> và <code>acc-spec-kit</code> ngày 26/10/2026. Không chạy test, build hay app.</p>
+    <ul>
+      <li>clt-com/com-service/src/main.ts · app.module.ts · config/grpc-config.ts</li>
+      <li>clt-com/com-bff/src/main.ts · app.module.ts · common/guards/*</li>
+      <li>com-service/src/module/companies/company.service.ts:1037-1086 (clone schema)</li>
+      <li>com-service/src/module/auths/auth.service.ts:209-486 (login)</li>
+      <li>com-service/src/module/access-menu/access-menu.service.ts:62-172 (CheckUserPermission)</li>
+      <li>com-service/src/module/common-outbox/* · com-service/docs/com-event-outbox.md</li>
+    </ul>
+  </footer>
+
+</div>
+</body>
+</html>

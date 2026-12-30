@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vòng đời schema tenant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Bố cục: sân khấu 1280×720 co giãn theo cửa sổ, thanh điều khiển dính đáy. Giao diện tối có chủ đích. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1621; --stage: #121c29; --panel: #182536; --panel2: #1e2e43;
+  --ink: #e7eef6; --muted: #94a6bb; --line: #2b3d54;
+  --op: #9fb3ff;   /* người dùng / FE */
+  --com: #4cc7cf;  /* COM */
+  --db: #e9c48a;   /* Postgres */
+  --kfk: #f39bd0;  /* Kafka */
+  --acc: #8fe0a6;  /* ACC */
+  --warn: #f5b35c; --crit: #ff7b6e; --ok: #73d69c;
+  --font: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "Cascadia Code", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); overflow: hidden; }
+button { font-family: inherit; }
+.viewport { position: fixed; inset: 0 0 52px 0; }
+.stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform: translate(-50%, -50%) scale(var(--s, 1));
+  background: var(--stage); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+  background-size: 40px 40px; }
+.slide { position: absolute; inset: 0; padding: 44px 60px 38px; display: none; flex-direction: column; gap: 16px; }
+.slide.active { display: flex; }
+.eyebrow { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--com); font-weight: 600; }
+h1 { font-size: 60px; line-height: 1.06; margin: 0; font-weight: 800; letter-spacing: -.02em; }
+h1 span { color: var(--com); }
+h2 { font-size: 32px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 18px; margin: 0; font-weight: 650; }
+p { margin: 0; }
+.sub { font-size: 16.5px; color: var(--muted); max-width: 980px; line-height: 1.5; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+code { background: rgba(76,199,207,.12); color: #bfeff2; padding: 1px 6px; border-radius: 4px; }
+.head { display: grid; gap: 7px; }
+.row { display: flex; gap: 16px; }
+.grow { flex: 1; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.panel h3 { margin-bottom: 7px; }
+.panel p, .panel li { font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+.panel ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.panel b, .panel li b { color: var(--ink); font-weight: 600; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px; font-family: var(--mono); white-space: nowrap; }
+.pill.crit { background: rgba(255,123,110,.15); color: var(--crit); }
+.pill.warn { background: rgba(245,179,92,.15); color: var(--warn); }
+.pill.ok { background: rgba(115,214,156,.15); color: var(--ok); }
+.pill.info { background: rgba(76,199,207,.15); color: var(--com); }
+.pre { background: #0b131d; border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; font-family: var(--mono); font-size: 13.5px; line-height: 1.6; white-space: pre; color: #cfe0f0; overflow: hidden; }
+.pre .k { color: var(--op); } .pre .s { color: var(--db); } .pre .c { color: #6f8399; } .pre .g { color: var(--acc); } .pre .r { color: var(--crit); }
+.note { font-size: 14px; color: var(--muted); border-left: 3px solid var(--com); padding: 2px 0 2px 12px; line-height: 1.5; }
+.note.red { border-color: var(--crit); } .note.warn { border-color: var(--warn); }
+.note b { color: var(--ink); }
+.slide-no { position: absolute; right: 26px; bottom: 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+.enter { opacity: 0; }
+.slide.active .enter { animation: rise .55s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--d, 0) * 90ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.frag { opacity: 0; transform: translateY(8px); transition: opacity .35s ease, transform .35s ease; }
+.frag.on { opacity: 1; transform: none; }
+
+/* Title */
+.title-slide { justify-content: center; gap: 24px; }
+.qs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 10px; }
+.q { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14.5px; line-height: 1.4; border-top: 3px solid var(--c); }
+.q b { display: block; font-family: var(--mono); color: var(--c); font-size: 13px; margin-bottom: 6px; }
+.keys { font-size: 13px; color: var(--muted); }
+.keys kbd { font-family: var(--mono); background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; color: var(--ink); }
+
+/* Answer cards */
+.answers { display: grid; gap: 10px; }
+.ans { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; padding: 12px 16px; }
+.ans h3 { font-size: 16px; } .ans p { font-size: 14.5px; color: var(--muted); line-height: 1.5; } .ans p b { color: var(--ink); }
+
+/* DB map */
+.dbs { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; flex: 1; min-height: 0; }
+.dbbox { border: 2px solid var(--c); border-radius: 18px 18px 12px 12px; padding: 14px 16px; background: color-mix(in srgb, var(--c) 6%, var(--panel)); display: grid; gap: 9px; align-content: start; }
+.dbbox .dbt { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.dbbox .dbt b { font-size: 18px; color: var(--c); } .dbbox .dbt span { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.sch { display: grid; grid-template-columns: 175px 1fr; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; font-size: 13.5px; }
+.sch b { font-family: var(--mono); font-size: 13px; color: var(--db); } .sch span { color: var(--muted); }
+.sch.tpl { border-style: dashed; } .sch.tn { border-color: color-mix(in srgb, var(--c) 55%, var(--line)); }
+.svc { font-size: 12.5px; color: var(--muted); }
+
+/* Sequence */
+.seq { position: relative; flex: 1; min-height: 0; }
+.seq-head { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+.seq-head .p { justify-self: center; padding: 6px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); border-bottom: 3px solid var(--c); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.seq-body { position: relative; margin-top: 6px; }
+.lifeline { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--line); }
+.seq-row { position: relative; height: var(--rh, 35px); }
+.arrow { position: absolute; top: 23px; height: 2px; color: var(--c); }
+.arrow .ln { position: absolute; inset: 0; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .5s cubic-bezier(.3,.7,.2,1); }
+.arrow.rtl .ln { transform-origin: right; }
+.arrow.ret .ln { background: repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 12px); }
+.arrow .hd { position: absolute; top: -5px; right: -3px; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 11px solid currentColor; opacity: 0; transition: opacity .2s .4s; }
+.arrow.rtl .hd { right: auto; left: -3px; border-left: none; border-right: 11px solid currentColor; }
+.arrow .lb { position: absolute; bottom: 5px; left: -70px; right: -70px; display: flex; justify-content: center; font-size: 13px; white-space: nowrap; color: var(--ink); }
+.seq-row.on .ln { transform: scaleX(1); } .seq-row.on .hd { opacity: 1; }
+.selfloop { position: absolute; top: 7px; width: 24px; height: 19px; border: 2px solid var(--c); border-left: none; border-radius: 0 7px 7px 0; }
+.selflb { position: absolute; top: 8px; font-size: 13px; white-space: nowrap; color: var(--muted); }
+.selflb b { color: var(--ink); font-weight: 600; }
+.seq-row.bad .selflb, .seq-row.bad .lb { color: var(--crit); }
+.seq-row.sep { height: 22px; }
+.seq-row.sep .septxt { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-family: var(--mono); font-size: 12px; color: var(--kfk); }
+
+/* Clone visual */
+.clone { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 10px; align-items: center; }
+.tbls { border: 2px dashed var(--line); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tbls.tn { border-style: solid; border-color: var(--com); }
+.tbls .t { background: var(--panel2); border-radius: 5px; font-family: var(--mono); font-size: 11.5px; padding: 5px 6px; text-align: center; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tbls.tn .t { opacity: 0; transform: scale(.8); }
+.slide.active .tbls.tn .t { animation: pop .3s ease both; animation-delay: calc(.6s + var(--i) * 70ms); }
+@keyframes pop { to { opacity: 1; transform: none; color: var(--ink); } }
+.tbls .cap { grid-column: 1 / -1; font-family: var(--mono); font-size: 12.5px; color: var(--db); margin-bottom: 2px; }
+.likearrow { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--com); }
+.likearrow i { display: block; font-style: normal; font-size: 34px; }
+.copies { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 22px; }
+.cp { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+.cp .y { color: var(--ok); font-weight: 700; } .cp .n { color: var(--crit); font-weight: 700; }
+
+/* Tables */
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+td.m { font-family: var(--mono); color: var(--db); white-space: nowrap; font-size: 13.5px; }
+td .dim { color: var(--muted); }
+tr.hl td { background: rgba(255,123,110,.08); }
+.tc { text-align: center; }
+
+/* Three places */
+.three { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: center; }
+.src { display: grid; gap: 12px; }
+.src .s { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.src .s b { display: block; font-family: var(--mono); color: var(--com); margin-bottom: 3px; }
+.dst { display: grid; gap: 12px; }
+.dst .d { display: grid; grid-template-columns: 40px 230px 1fr; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.dst .d i { font-style: normal; font-size: 24px; color: var(--com); text-align: center; }
+.dst .d b { font-size: 15px; } .dst .d p { font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.dst .d.miss { border-color: rgba(255,123,110,.4); }
+
+/* Steps */
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 16px; }
+.st { display: grid; grid-template-columns: 30px 1fr; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px; align-items: start; }
+.st .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-family: var(--mono); background: var(--panel2); color: var(--c, var(--com)); font-size: 13px; }
+.st b { font-size: 15px; } .st p { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
+
+/* Chain */
+.chain { display: flex; align-items: stretch; }
+.chain .lk { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px; display: grid; gap: 5px; align-content: start; }
+.chain .lk b { font-size: 14.5px; } .chain .lk p { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.chain .lk .tag { font-family: var(--mono); font-size: 11.5px; color: var(--com); }
+.chain .lk.bad { border-color: rgba(255,123,110,.5); }
+.chain .to { width: 30px; display: grid; place-items: center; color: var(--com); font-size: 20px; flex: none; }
+.loop { display: flex; gap: 14px; align-items: center; background: rgba(255,123,110,.08); border: 1px solid rgba(255,123,110,.4); border-radius: 12px; padding: 12px 16px; }
+.loop .spin { width: 42px; height: 42px; border-radius: 50%; border: 4px solid rgba(255,123,110,.25); border-top-color: var(--crit); flex: none; }
+.slide.active .loop .spin { animation: spin 1.1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loop p { font-size: 14px; color: var(--muted); line-height: 1.5; } .loop b { color: var(--crit); }
+
+/* Compare */
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cmp .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
+.cmp .col.keep { border-color: rgba(115,214,156,.45); }
+.cmp .col.gone { border-color: rgba(245,179,92,.45); }
+.cmp .col h3 { display: flex; gap: 8px; align-items: center; }
+.li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.45; }
+.li i { font-style: normal; }
+
+/* Risks */
+.risks { display: grid; gap: 8px; }
+.risk { display: grid; grid-template-columns: 105px 1fr; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; }
+.risk b { font-size: 15px; } .risk p { font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.risk .pill { justify-self: start; }
+
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+.ck { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.45; align-items: start; }
+.ck i { width: 18px; height: 18px; border: 2px solid var(--com); border-radius: 4px; margin-top: 2px; display: grid; place-items: center; font-style: normal; font-size: 12px; color: var(--com); }
+.ck.on i::after { content: "✓"; }
+
+/* Controls */
+.controls { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #0b121b; border-top: 1px solid var(--line); }
+.controls button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; height: 34px; min-width: 38px; padding: 0 12px; font-size: 14px; cursor: pointer; }
+.controls button:hover { border-color: var(--com); }
+.controls button:focus-visible { outline: 2px solid var(--com); outline-offset: 2px; }
+.controls button[aria-pressed="true"] { background: var(--com); color: #062a2f; border-color: var(--com); }
+.controls .count { font-family: var(--mono); font-size: 13px; color: var(--muted); min-width: 70px; text-align: center; }
+.controls .ttl { flex: 1; min-width: 0; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.controls .hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.progress { position: fixed; left: 0; bottom: 52px; height: 3px; background: var(--com); transition: width .3s; }
+@media (max-width: 700px) { .controls .hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div class="viewport"><div class="stage" id="stage">
+
+<!-- 1 -->
+<section class="slide title-slide" data-title="Mở đầu">
+  <div class="eyebrow enter">CLT Office · COM + ACC · nhánh develop · 12/11/2026</div>
+  <h1 class="enter" style="--d:1">Vòng đời <span>schema</span> của tenant</h1>
+  <p class="sub enter" style="--d:2">Từ lúc tạo công ty, thêm user và role, sửa bảng, deploy lên UAT/prod, cho tới khi "xoá" tenant: mỗi bước làm gì với database.</p>
+  <div class="qs enter" style="--d:3">
+    <div class="q" style="--c:var(--com)"><b>Q1</b>Tạo tenant thì schema được tạo thế nào?</div>
+    <div class="q" style="--c:var(--op)"><b>Q2</b>Tạo user với role khác nhau thì schema có đổi không?</div>
+    <div class="q" style="--c:var(--db)"><b>Q3</b>Sửa hoặc thêm bảng thì làm thế nào?</div>
+    <div class="q" style="--c:var(--kfk)"><b>Q4</b>UAT và prod hoạt động ra sao?</div>
+    <div class="q" style="--c:var(--crit)"><b>Q5</b>Xoá tenant thì schema có bị xoá không?</div>
+  </div>
+  <p class="keys enter" style="--d:4"><kbd>→</kbd> / <kbd>Space</kbd> bước tiếp · <kbd>←</kbd> lùi · <kbd>A</kbd> hiện hết · <kbd>P</kbd> tự chạy · <kbd>F</kbd> toàn màn hình</p>
+</section>
+
+<!-- 2 -->
+<section class="slide" data-title="Trả lời nhanh">
+  <div class="head enter"><div class="eyebrow">Trả lời nhanh</div><h2>Năm câu hỏi, năm câu trả lời</h2></div>
+  <div class="answers">
+    <div class="ans frag" style="--c:var(--com)"><h3>Q1 · Tạo tenant</h3><p>Hai schema ở <b>hai database</b>: COM tạo <code>saas_&lt;co&gt;</code> (24 bảng, trong cùng transaction). Qua Kafka, ACC tạo <code>acc_&lt;co&gt;</code> (595 bảng) rồi seed data set kế toán.</p></div>
+    <div class="ans frag" style="--c:var(--op)"><h3>Q2 · User và role</h3><p><b>Không đổi schema.</b> Chỉ thêm dòng ở DB COM: <code>com_usr</code>, <code>com_usr_role</code>, <code>com_role</code>, <code>com_acc_role</code>. <b>ACC không ghi gì</b> cho user mới.</p></div>
+    <div class="ans frag" style="--c:var(--db)"><h3>Q3 · Sửa bảng</h3><p>Migration TypeORM <b>lặp qua mọi schema tenant + template</b>, DDL <code>IF NOT EXISTS</code>, <b>và</b> sửa file <code>scripts/saas_template_*.sql</code>. COM và ACC mỗi bên một bộ.</p></div>
+    <div class="ans frag" style="--c:var(--kfk)"><h3>Q4 · UAT / prod</h3><p>DB server riêng mỗi môi trường. Deploy <b>tay qua SSH</b>. Container <b>tự chạy migration mỗi lần khởi động</b>. Không backup ngay trước migration.</p></div>
+    <div class="ans frag" style="--c:var(--crit)"><h3>Q5 · Xoá tenant</h3><p><b>Không có chức năng xoá</b>, chỉ có vô hiệu hoá (<code>use_flg = false</code>). Không đoạn code nào <code>DROP SCHEMA</code> tenant. Mọi dữ liệu còn nguyên.</p></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide" data-title="Bản đồ dữ liệu">
+  <div class="head enter"><div class="eyebrow">Bản đồ dữ liệu · mỗi môi trường</div><h2>Hai database, hai họ schema</h2></div>
+  <div class="dbs">
+    <div class="dbbox enter" style="--c:var(--com);--d:1">
+      <div class="dbt"><b>DB COM</b><span>saas_com_&lt;env&gt;</span></div>
+      <div class="svc">com-service · ntfc-service</div>
+      <div class="sch frag"><b>public</b><span>com_co, com_usr (bóng), com_mnu, com_acc_mnu, com_auth_tkn, outbox, bảng migration</span></div>
+      <div class="sch tpl frag"><b>saas_template_com</b><span>24 bảng rỗng, khuôn để clone</span></div>
+      <div class="sch tn frag"><b>saas_abc, saas_xyz…</b><span>mỗi tenant 24+ bảng: com_usr, com_role, com_acc_role, adm_orz, com_emp…</span></div>
+      <div class="sch frag"><b>ntfc</b><span>thông báo dùng chung, lọc theo <code>co_cd</code></span></div>
+    </div>
+    <div class="dbbox enter" style="--c:var(--acc);--d:2">
+      <div class="dbt"><b>DB ACC</b><span>saas_acc_&lt;env&gt; · dev: INFOERP</span></div>
+      <div class="svc">acc-service</div>
+      <div class="sch frag"><b>public</b><span>consumed_events, migrations_table</span></div>
+      <div class="sch tpl frag"><b>saas_template_acc</b><span>595 bảng + seed partition <code>0000000000/0000</code>; data set mới đọc seed <b>trực tiếp</b> từ đây</span></div>
+      <div class="sch tn frag"><b>acc_abc, acc_xyz…</b><span>mỗi tenant 595 bảng; nhiều data set (<code>SH_CORP_T</code>) trong cùng schema</span></div>
+      <p class="note frag" style="margin-top:4px">ACC dùng prefix <code>acc_</code>, <b>không</b> dùng <code>saas_&lt;co&gt;</code> của COM. README acc-service ghi khác là thông tin đã cũ.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide" data-title="Tạo tenant: trình tự">
+  <div class="head enter"><div class="eyebrow">Q1 · tạo tenant ABC có module ACC</div><h2>Một transaction ở COM, hai giai đoạn ở ACC</h2></div>
+  <div class="seq enter" style="--d:1;--rh:33px" data-parts="Operator:op|com-service:com|DB COM:db|Kafka:kfk|acc-service:acc|DB ACC:db">
+    <div class="msg" data-f="0" data-t="1">POST /companies {menus, accounting:200}</div>
+    <div class="msg" data-f="1" data-t="2">BEGIN · com_co ABC · com_acc_mnu</div>
+    <div class="msg" data-f="1" data-t="2">CREATE SCHEMA saas_abc + LIKE × 24</div>
+    <div class="msg" data-f="1" data-t="2">seed tiền tệ, hành chính · role SYS_ADMIN, DEFAULT</div>
+    <div class="msg" data-f="1" data-t="2">abc_admin (public + saas_abc) · outbox · COMMIT</div>
+    <div class="msg" data-f="1" data-t="3">sau ≤10s: tenant.module_granted</div>
+    <div class="msg" data-f="3" data-t="4">consume (regex clv.&lt;env&gt;.*)</div>
+    <div class="msg" data-f="4" data-t="5">Phase 1: CREATE SCHEMA acc_abc + LIKE × 595</div>
+    <div class="msg" data-f="4" data-t="5">trigger AC_EXCH_MNGSUM_T · AC_SYS_VOUCHER_CATEGORY</div>
+    <div class="msg" data-f="4" data-t="5">Phase 2: SH_CORP_T, AC_PRDNO_T, ~28 bảng seed</div>
+    <div class="msg" data-f="4" data-t="5">SY_SYS_USER_CORP (abc_admin) · consumed_events</div>
+  </div>
+  <p class="note frag">ACC <b>không đọc <code>modules[]</code></b>: tenant chỉ mua HRM vẫn có <code>acc_&lt;co&gt;</code>. Thiếu <code>accounting</code> thì chỉ có schema, không có data set. Consumer thử 3 lần rồi bỏ, không có DLT.</p>
+</section>
+
+<!-- 5 -->
+<section class="slide" data-title="Clone bằng LIKE">
+  <div class="head enter"><div class="eyebrow">Cơ chế clone</div><h2><code>CREATE TABLE … (LIKE template.t INCLUDING ALL)</code></h2></div>
+  <div class="clone enter" style="--d:1">
+    <div class="tbls"><div class="cap">saas_template_com</div>
+      <div class="t">com_usr</div><div class="t">com_role</div><div class="t">com_usr_role</div><div class="t">com_acc_role</div>
+      <div class="t">com_acc_role_btn</div><div class="t">com_mnu_ovr</div><div class="t">adm_orz</div><div class="t">com_emp</div>
+      <div class="t">com_use_exch</div><div class="t">com_exch_rate</div><div class="t">com_evnt_otbx</div><div class="t">com_adt_log</div>
+      <div class="t">com_city</div><div class="t">com_ward</div><div class="t">com_bank</div><div class="t">+ 9 bảng</div></div>
+    <div class="likearrow"><i>⟶</i>LIKE … INCLUDING ALL<br>vòng lặp DO $$</div>
+    <div class="tbls tn"><div class="cap">saas_abc</div>
+      <div class="t" style="--i:0">com_usr</div><div class="t" style="--i:1">com_role</div><div class="t" style="--i:2">com_usr_role</div><div class="t" style="--i:3">com_acc_role</div>
+      <div class="t" style="--i:4">com_acc_role_btn</div><div class="t" style="--i:5">com_mnu_ovr</div><div class="t" style="--i:6">adm_orz</div><div class="t" style="--i:7">com_emp</div>
+      <div class="t" style="--i:8">com_use_exch</div><div class="t" style="--i:9">com_exch_rate</div><div class="t" style="--i:10">com_evnt_otbx</div><div class="t" style="--i:11">com_adt_log</div>
+      <div class="t" style="--i:12">com_city</div><div class="t" style="--i:13">com_ward</div><div class="t" style="--i:14">com_bank</div><div class="t" style="--i:15">+ 9 bảng</div></div>
+  </div>
+  <div class="copies">
+    <div class="cp frag"><span class="y">✓</span>Cột, kiểu dữ liệu, default</div>
+    <div class="cp frag"><span class="n">✗</span>Dữ liệu (rows) → phải có bước seed riêng</div>
+    <div class="cp frag"><span class="y">✓</span>Index, check constraint, primary key</div>
+    <div class="cp frag"><span class="n">✗</span>Foreign key</div>
+    <div class="cp frag"><span class="y">✓</span>Chạy được trong transaction → rollback sạch</div>
+    <div class="cp frag"><span class="n">✗</span>Trigger → ACC tự cài <code>AC_EXCH_MNGSUM_T</code></div>
+  </div>
+  <p class="note frag">Hệ quả: tenant <b>mới</b> giống <b>template ở thời điểm tạo</b>. Template lệch thì mọi tenant tạo sau đều lệch theo.</p>
+</section>
+
+<!-- 6 -->
+<section class="slide" data-title="Kết quả cho tenant ABC">
+  <div class="head enter"><div class="eyebrow">Q1 · kết quả</div><h2>Tenant ABC (ACC, chế độ 200, năm 2026) có gì trong DB</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th>DB</th><th>Schema</th><th>Được tạo</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td>COM</td><td class="m">public</td><td>1 dòng <code>com_co</code> · N dòng <code>com_acc_mnu</code> · <code>com_usr</code> bóng của <code>abc_admin</code> · <code>com_mst_cd</code>/<code>com_sub_cd</code> · <code>com_auth_tkn</code> (link, MUST_CHG_PWD) · outbox <code>tenant.module_granted</code></td></tr>
+      <tr class="frag"><td>COM</td><td class="m">saas_abc</td><td>24 bảng + 2 bảng thuế <span class="dim">(com_rgn_tax, com_tax_auth)</span> · 5 tiền tệ · danh mục hành chính · role <code>SYS_ADMIN</code>, <code>DEFAULT</code> · quyền menu/nút · <code>abc_admin</code> + <code>com_usr_role</code> · outbox <code>user.created</code></td></tr>
+      <tr class="frag"><td>ACC</td><td class="m">acc_abc</td><td>595 bảng · <code>SH_CORP_T</code> (data set đầu, mã = năm hiện tại) · <code>AC_PRDNO_T</code> 2026 · hệ thống tài khoản 200, sổ nhật ký chuẩn, ngân hàng, thuế suất · <code>AC_ORGZT_T</code>, <code>AC_GROUP</code>, <code>AC_USER_GROUP</code>, <code>SY_SYS_USER_CORP</code></td></tr>
+      <tr class="frag"><td>ACC</td><td class="m">public</td><td>1 dòng <code>consumed_events</code> (chống xử lý trùng)</td></tr>
+      <tr class="frag"><td>Khác</td><td class="m">file · ntfc</td><td>bucket + folder theo module (ngoài transaction) · hồ sơ người nhận + mail chào mừng cho <code>abc_admin</code></td></tr>
+    </tbody>
+  </table>
+  <p class="note frag">Owner <code>abc_admin</code> chỉ có role <code>SYS_ADMIN</code> (menu COM). Muốn vào màn kế toán thì phải tự gán role <code>DEFAULT</code> hoặc role khác cho chính mình.</p>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-title="Tạo user trong tenant">
+  <div class="head enter"><div class="eyebrow">Q2 · tenant admin tạo user</div><h2>Thêm dòng, không thêm bảng</h2></div>
+  <div class="seq enter" style="--d:1;--rh:34px" data-parts="Tenant admin:op|com-service:com|DB COM:db|Kafka:kfk|ntfc-service:kfk|acc-service:acc">
+    <div class="msg" data-f="0" data-t="1">POST /api/com/users {roles:[KE_TOAN]}</div>
+    <div class="msg" data-f="1" data-t="1"><b>max_usr</b> còn chỗ? role không phải is_adm?</div>
+    <div class="msg" data-f="1" data-t="2">public.com_usr (bản bóng, usr_pwd = '')</div>
+    <div class="msg" data-f="1" data-t="2">saas_abc.com_usr (bcrypt) + com_usr_role</div>
+    <div class="msg" data-f="1" data-t="2">saas_abc.com_evnt_otbx: user.created · MUST_CHG_PWD</div>
+    <div class="msg" data-f="1" data-t="3">sau ≤10s: clv.&lt;env&gt;.com.user</div>
+    <div class="msg" data-f="3" data-t="4">user.created → mail + link đặt mật khẩu 24h</div>
+    <div class="msg" data-f="3" data-t="5">user.created</div>
+    <div class="msg bad" data-f="5" data-t="5"><b>bỏ qua</b>: chỉ xử lý tenant.*</div>
+  </div>
+  <div class="row">
+    <div class="panel grow frag"><h3>Tạo role</h3><p><code>saas_abc.com_role</code> · menu: <code>com_acc_role</code> (trỏ tới license <code>public.com_acc_mnu</code>) · nút: <code>com_acc_role_btn</code> · giới hạn <code>max_role</code>. Tạo user từ màn Nhân viên thì role lấy từ common code <code>EMP_ACCT_ROLE</code>.</p></div>
+    <div class="panel grow frag"><h3>ACC không biết user mới</h3><p>Không có dòng <code>SY_SYS_USER_CORP</code>. Vẫn xem được mọi data set vì <code>ACC_PICKER_RESTRICT_BY_USER_CORP</code> không bật ở môi trường nào.</p></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-title="Role ảnh hưởng ACC ở đâu">
+  <div class="head enter"><div class="eyebrow">Q2 · role khác nhau</div><h2>Role được kiểm ở tầng nào?</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th>Tầng</th><th class="tc">Kiểm role?</th><th>Cách kiểm</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td><b>Menu trên acc-fe</b></td><td class="tc"><span class="pill ok">có</span></td><td><code>GET /api/com/menus/my-menu</code> tính menu theo <code>com_acc_role</code> của các role mà user có</td></tr>
+      <tr class="frag"><td><b>API COM</b> <code>/api/com/*</code></td><td class="tc"><span class="pill ok">có</span></td><td><code>PermissionGuard</code> → gRPC <code>checkUserPermission(x-menu-url, x-button-code)</code></td></tr>
+      <tr class="frag hl"><td><b>API ACC</b> (acc-bff)</td><td class="tc"><span class="pill crit">không thấy</span></td><td>Chỉ verify JWT, không đọc <code>x-menu-url</code> / <code>x-button-code</code></td></tr>
+      <tr class="frag"><td><b>Nhóm quyền nội bộ ACC</b> <code>AC_GROUP</code>…</td><td class="tc"><span class="pill warn">seed nhưng không dùng</span></td><td>Không thấy chỗ nào dùng để chặn lúc chạy</td></tr>
+    </tbody>
+  </table>
+  <p class="note red frag"><b>(suy luận)</b> Với module ACC, role chỉ ẩn hoặc hiện menu và nút trên giao diện. User đã đăng nhập mà gọi thẳng API acc-bff thì có thể dùng chức năng ngoài role của mình. Nên đưa lên team để xác nhận.</p>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-title="Hành động và dữ liệu">
+  <div class="head enter"><div class="eyebrow">Q2 · tổng hợp</div><h2>Mỗi hành động ghi vào đâu</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th>Hành động</th><th>DB COM · public</th><th>DB COM · saas_abc</th><th>DB ACC · acc_abc</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td><b>Tạo role</b></td><td class="dim">(đọc com_acc_mnu)</td><td>com_role, com_acc_role, com_acc_role_btn</td><td class="dim">—</td></tr>
+      <tr class="frag"><td><b>Tạo user</b></td><td>com_usr (bóng), com_auth_tkn</td><td>com_usr, com_usr_role, outbox</td><td class="dim">—</td></tr>
+      <tr class="frag"><td><b>Gán/bỏ role</b></td><td class="dim">—</td><td>com_usr_role</td><td class="dim">—</td></tr>
+      <tr class="frag"><td><b>Xoá user</b></td><td>giữ dòng master</td><td>com_usr, com_usr_role <span class="pill warn">xoá cứng</span></td><td class="dim">—</td></tr>
+      <tr class="frag"><td><b>Tạo data set kế toán</b></td><td class="dim">—</td><td class="dim">—</td><td>SH_CORP_T, AC_PRDNO_T, ~28 bảng clone từ seed, SY_SYS_USER_CORP</td></tr>
+    </tbody>
+  </table>
+  <p class="note frag">Không hành động nào trong bảng này tạo hay sửa <b>cấu trúc</b> bảng. Schema chỉ thay đổi khi tạo tenant hoặc khi deploy migration.</p>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-title="Ba nơi phải sửa">
+  <div class="head enter"><div class="eyebrow">Q3 · nguyên tắc</div><h2>Một thay đổi cấu trúc phải đến ba nơi</h2></div>
+  <div class="three">
+    <div class="src enter" style="--d:1">
+      <div class="s"><b>Migration (.ts)</b>lặp mọi schema: tenant + template</div>
+      <div class="s"><b>scripts/saas_template_*.sql</b>sửa tay, cùng PR</div>
+    </div>
+    <div class="dst">
+      <div class="d frag"><i>①</i><b>Tenant đã có</b><p><code>saas_abc</code>, <code>acc_abc</code>… Không chạy vào đây thì tenant cũ thiếu cột, code mới lỗi.</p></div>
+      <div class="d frag"><i>②</i><b>Template trong DB</b><p><code>saas_template_com</code> / <code>saas_template_acc</code>. Thiếu ở đây thì <b>tenant tạo sau</b> thiếu cột.</p></div>
+      <div class="d frag"><i>③</i><b>File SQL template</b><p>Dùng để dựng template ở <b>môi trường mới</b>. Thiếu ở đây thì môi trường mới lệch.</p></div>
+      <div class="d miss frag"><i>④</i><b>Seed (nếu cần dữ liệu)</b><p>LIKE không copy dữ liệu: thêm bước seed trong <code>cloneTenantSchema</code> (COM) hoặc <code>PROVISION_SPECS</code> (ACC).</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-title="Sửa bảng ở COM">
+  <div class="head enter"><div class="eyebrow">Q3 · com-service</div><h2>Thêm cột hoặc bảng ở COM</h2></div>
+  <div class="row">
+    <div class="steps grow" style="grid-template-columns:1fr">
+      <div class="st frag"><div class="n">1</div><div><b>Sửa entity</b><p><code>src/entities/*.entity.ts</code></p></div></div>
+      <div class="st frag"><div class="n">2</div><div><b>Tạo migration</b><p><code>src/database/migrations/&lt;timestamp&gt;-&lt;Name&gt;.ts</code>; code chung để ở <code>migrations/shared/</code></p></div></div>
+      <div class="st frag"><div class="n">3</div><div><b>Sửa template SQL</b><p><code>scripts/saas_template_com.sql</code>; đụng <code>public</code> thì sửa thêm <code>public_template_com.sql</code></p></div></div>
+      <div class="st frag"><div class="n">4</div><div><b>Seed cho tenant mới (nếu cần)</b><p><code>company.service.ts</code> · <code>cloneTenantSchema</code> / <code>seed*</code></p></div></div>
+      <div class="st frag"><div class="n">5</div><div><b>Chạy thử ở máy</b><p><code>yarn migration:show</code> → <code>yarn migration:run</code></p></div></div>
+    </div>
+    <div class="pre frag" style="width:600px"><span class="c">// mẫu: 1717552200000-AddTaxOfficeCatalogs.ts</span>
+const schemas = (await queryRunner.query(`
+  SELECT schema_name FROM information_schema.schemata
+  WHERE schema_name <span class="s">LIKE 'saas\\_%'</span> ESCAPE '\\'
+     OR schema_name IN (<span class="s">'public'</span>,
+        <span class="s">'saas_template_dev_v1_0'</span>, <span class="s">'saas_template_com'</span>)
+`)).map(r =&gt; r.schema_name);
+
+for (const schema of schemas) {
+  await queryRunner.query(`ALTER TABLE "${schema}".com_emp
+    <span class="g">ADD COLUMN IF NOT EXISTS</span> new_col varchar(50)`);
+}
+
+<span class="c">// bảng migration: public.com_typeorm_migrations</span>
+<span class="c">// không đặt transactionMode → mặc định 'all':</span>
+<span class="r">// cả lô migration chung MỘT transaction</span>
+<span class="c">// down(): thường để trống (quy ước cross-schema)</span></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide" data-title="Sửa bảng ở ACC">
+  <div class="head enter"><div class="eyebrow">Q3 · acc-service</div><h2>Thêm cột hoặc bảng ở ACC</h2></div>
+  <div class="row">
+    <div class="steps grow" style="grid-template-columns:1fr">
+      <div class="st frag" style="--c:var(--acc)"><div class="n">1</div><div><b>Migration</b> lặp <code>saas_template_acc</code> + <code>acc_%</code><p><code>src/infrastructure/postgresql/migrations/</code> (9 file) · có helper <code>helpers/for-each-schema.ts</code></p></div></div>
+      <div class="st frag" style="--c:var(--acc)"><div class="n">2</div><div><b>Sửa <code>scripts/saas_template_acc.sql</code></b> bằng tay<p>595 bảng; commit <code>a3044c9</code> sửa cả migration lẫn file này</p></div></div>
+      <div class="st frag" style="--c:var(--acc)"><div class="n">3</div><div><b>Dữ liệu master</b> cho data set mới<p>sửa seed partition, sinh lại <code>saas_template_acc_data.sql</code> bằng <code>dump-seed-partition.cjs</code></p></div></div>
+      <div class="st frag" style="--c:var(--acc)"><div class="n">4</div><div><b>PROVISION_SPECS và danh sách purge</b><p>bảng clone theo data set · bảng phải xoá khi xoá data set</p></div></div>
+      <div class="st frag" style="--c:var(--acc)"><div class="n">5</div><div><b>Trigger</b> → cài trong provisioning<p>như <code>AC_EXCH_MNGSUM_T</code>, vì LIKE không copy trigger</p></div></div>
+    </div>
+    <div class="pre frag" style="width:560px"><span class="c">// mẫu: 1791100000000-SalesInvoicePaymentTerm.ts</span>
+for (const schema of
+     await this.schemasWithTaxHeader(queryRunner)) {
+  <span class="c">// saas_template_acc + acc_% có bảng AC_TAX_H_T</span>
+  await queryRunner.query(`
+    ALTER TABLE "${schema}"."AC_TAX_H_T"
+      <span class="g">ADD COLUMN IF NOT EXISTS</span> "PAYMENT_TERM" text`);
+}
+
+<span class="c">// bảng migration: public.migrations_table</span>
+<span class="c">// migrationsTransactionMode: </span><span class="s">'each'</span>
+<span class="c">// đã có helpers/for-each-schema.ts + yarn migration:create,</span>
+<span class="c">//   nhưng chưa migration nào dùng helper này</span>
+<span class="r">// timestamp trùng: 1758600000000 ×2, 1791000000000 ×2</span></div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide" data-title="COM so với ACC">
+  <div class="head enter"><div class="eyebrow">Q3 · so sánh</div><h2>Hai bộ migration, hai quy ước</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th></th><th>COM</th><th>ACC</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td><b>Bảng ghi migration</b></td><td class="m">public.com_typeorm_migrations</td><td class="m">public.migrations_table</td></tr>
+      <tr class="frag"><td><b>Transaction</b></td><td>mặc định <code>all</code>: cả lô một transaction <span class="dim">(suy luận)</span></td><td><code>each</code>: mỗi migration một transaction</td></tr>
+      <tr class="frag"><td><b>Schema được lặp</b></td><td><code>saas_%</code> + <code>public</code> + 2 template</td><td><code>acc_%</code> + <code>saas_template_acc</code></td></tr>
+      <tr class="frag"><td><b>Template dựng bằng</b></td><td><code>saas_template_com.sql</code> (lấy từ UAT 28/09)</td><td><code>saas_template_acc.sql</code> + <code>_data.sql</code> (46.989 dòng)</td></tr>
+      <tr class="frag"><td><b>down()</b></td><td>thường để trống</td><td>có viết (<code>DROP COLUMN IF EXISTS</code>)</td></tr>
+      <tr class="frag"><td><b>Tạo file migration</b></td><td><code>yarn migration:create</code> / <code>migration:generate</code></td><td><code>yarn migration:create</code>; helper <code>forEachSchema</code> có sẵn nhưng chưa được dùng</td></tr>
+      <tr class="frag"><td><b>Điểm cần cẩn thận</b></td><td>vài migration viết cứng danh sách schema (<code>['public','saas_agoda']</code>)</td><td>timestamp trùng; tên template viết cứng; baseline thiếu <code>AC_BOOK_LOCKED_LOG_T</code></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 14 -->
+<section class="slide" data-title="Các môi trường">
+  <div class="head enter"><div class="eyebrow">Q4 · môi trường</div><h2>Mỗi môi trường một bộ database riêng</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th>Môi trường</th><th>App host</th><th>DB server</th><th>DB COM</th><th>DB ACC</th><th>Kafka</th><th>Deploy</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td><b>dev</b></td><td class="m">10.0.68.109</td><td class="m">10.0.68.109</td><td class="m">saas_com_dev_v2</td><td class="m">INFOERP</td><td class="m">clv.dev</td><td>CI tự động</td></tr>
+      <tr class="frag"><td><b>test</b></td><td class="m">10.0.68.109</td><td class="m">10.0.68.109</td><td class="m">saas_com_test</td><td class="m">saas_acc_test</td><td class="m">clv.test</td><td>CI tự động</td></tr>
+      <tr class="frag"><td><b>uat</b></td><td class="m">192.168.100.50</td><td class="m">192.168.200.55</td><td class="m">saas_com_uat</td><td class="m">saas_acc_uat</td><td class="m">clv.uat</td><td><span class="pill warn">SSH tay</span></td></tr>
+      <tr class="frag"><td><b>prod</b></td><td class="m">192.168.100.51</td><td class="m">192.168.200.51</td><td class="m">saas_com_prod</td><td class="m">saas_acc_prod</td><td class="m">clv.prod</td><td><span class="pill warn">SSH tay</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note frag">UAT và prod <b>không chung DB</b>, nên tenant tạo ở UAT không có ở prod. Không có cơ chế chuyển dữ liệu tenant giữa hai bên. Template <code>saas_template_com</code> và <code>saas_template_acc</code> phải được dựng riêng ở từng môi trường.</p>
+</section>
+
+<!-- 15 -->
+<section class="slide" data-title="Deploy UAT/prod">
+  <div class="head enter"><div class="eyebrow">Q4 · một lần deploy có migration</div><h2>Migration chạy ngay khi container khởi động</h2></div>
+  <div class="chain">
+    <div class="lk frag"><span class="tag">git</span><b>Merge vào <code>uat</code> / <code>production</code></b><p>CI build <code>erp/&lt;svc&gt;:uat|prod</code>, push Harbor. Runner không vào được host UAT/prod.</p></div>
+    <div class="to frag">→</div>
+    <div class="lk frag"><span class="tag">SSH</span><b>Người deploy vào host</b><p><code>docker compose pull &lt;svc&gt;</code><br><code>up -d --force-recreate --no-deps</code></p></div>
+    <div class="to frag">→</div>
+    <div class="lk frag"><span class="tag">CMD</span><b><code>migration:run:prod</code></b><p>Chạy trên DB của môi trường đó, lặp <b>mọi tenant đang có</b>, kể cả tenant đã vô hiệu hoá.</p></div>
+    <div class="to frag">→</div>
+    <div class="lk frag"><span class="tag">CMD</span><b><code>start:prod</code></b><p>App chỉ khởi động khi migration thành công (<code>&amp;&amp;</code>).</p></div>
+  </div>
+  <div class="loop frag"><div class="spin"></div><p><b>Migration lỗi (suy luận):</b> app không chạy → container thoát → <code>restart: always</code> → khởi động lại → chạy migration lại → lỗi tiếp. Service ngừng phục vụ cho tới khi có người vào sửa bằng <code>docker compose run --rm --no-deps &lt;svc&gt; …migration:show / revert</code>.</p></div>
+  <div class="row">
+    <p class="note warn frag grow">README com-service ghi <b>"never auto-run SQL"</b>, nhưng Dockerfile lại tự chạy migration. Code thắng tài liệu.</p>
+    <p class="note red frag grow">Backup chỉ chạy <b>hằng đêm</b> (giữ 14 ngày, lưu trên chính host đó). <b>Không có backup ngay trước deploy</b>, cũng không có script restore.</p>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide" data-title="Dựng môi trường mới">
+  <div class="head enter"><div class="eyebrow">Q4 · lần đầu</div><h2>Migration không tạo template, phải chạy script tay</h2></div>
+  <div class="steps">
+    <div class="st frag"><div class="n">1</div><div><b>DB COM: <code>saas_template_com.sql</code></b><p>Chạy <b>trước</b> <code>migration:run</code> để migration nhìn thấy template. DB trắng thì chạy thêm <code>public_template_com.sql</code>.</p></div></div>
+    <div class="st frag" style="--c:var(--acc)"><div class="n">2</div><div><b>DB ACC: <code>saas_template_acc.sql</code></b><p>Tạo 595 bảng. Kiểm tra: đếm bảng trong <code>saas_template_acc</code> = 595.</p></div></div>
+    <div class="st frag"><div class="n">3</div><div><b>DB COM: schema <code>ntfc</code></b><p><code>clt-ntfc/ntfc-service/scripts/init-ntfc-schema.sql</code></p></div></div>
+    <div class="st frag" style="--c:var(--acc)"><div class="n">4</div><div><b>DB ACC: <code>saas_template_acc_data.sql</code></b><p>46.989 dòng seed, một transaction, chạy lại được.</p></div></div>
+    <div class="st frag"><div class="n">5</div><div><b>Start service</b><p>Container tự chạy migration cho <code>public</code> + template.</p></div></div>
+    <div class="st frag" style="--c:var(--acc)"><div class="n">6</div><div><b>DB ACC: <code>create-consumed-events.sql</code> + GRANT</b><p><code>CREATE</code> trên DB, <code>USAGE</code>/<code>SELECT</code> trên template cho user của app.</p></div></div>
+  </div>
+  <p class="note red frag"><b>Bẫy thứ tự (suy luận):</b> nếu container khởi động <b>trước</b> khi nạp template, migration chạy trên 0 schema nhưng vẫn bị ghi là "đã chạy". Template nạp sau sẽ thiếu các thay đổi đó, và mọi tenant tạo sau đều thiếu theo.</p>
+  <p class="note frag">Nguồn: header <code>clt-com/com-service/scripts/saas_template_com.sql</code>, <code>acc-service/DEPLOYMENT.md</code> mục 2, <code>clt-deployment/docs/migration-*.md</code> mục 4. Chưa có runbook chính thức; <code>DATABASE-INIT.md</code> mà README nhắc tới không tồn tại.</p>
+</section>
+
+<!-- 17 -->
+<section class="slide" data-title="Xoá tenant">
+  <div class="head enter"><div class="eyebrow">Q5 · xoá tenant</div><h2>Không có xoá, chỉ có vô hiệu hoá</h2>
+    <p class="sub">Không có RPC <code>DeleteCompany</code>, không có <code>DELETE /companies</code>. Grep toàn workspace không thấy <code>DROP SCHEMA</code> nào cho tenant. Nút xoá trên com-fe gọi gateway accounting, tức là xoá <b>data set kế toán</b>.</p></div>
+  <div class="cmp">
+    <div class="col gone enter" style="--d:1"><h3><span class="pill warn">xảy ra</span> khi <code>useFlg: false</code></h3>
+      <div class="li frag"><i>•</i><span><code>com_co.use_flg = false</code></span></div>
+      <div class="li frag"><i>•</i><span>Xoá mọi refresh token của tenant (chỉ khi chuyển từ active sang inactive)</span></div>
+      <div class="li frag"><i>•</i><span>Đăng nhập bị chặn với <code>TENANT_INACTIVE</code></span></div>
+      <div class="li frag"><i>•</i><span>Outbox publisher <b>bỏ qua</b> tenant → event đang tồn không được gửi</span></div>
+      <div class="li frag"><i>•</i><span>Ghi audit log <code>DEACTIVATE</code></span></div>
+    </div>
+    <div class="col keep enter" style="--d:2"><h3><span class="pill ok">còn nguyên</span></h3>
+      <div class="li frag"><i>✓</i><span>Schema <code>saas_abc</code> và toàn bộ dữ liệu</span></div>
+      <div class="li frag"><i>✓</i><span>Schema <code>acc_abc</code>: ACC <b>không nhận event nào</b> (không có <code>tenant.deactivated</code>)</span></div>
+      <div class="li frag"><i>✓</i><span><code>public.com_usr</code>, <code>com_acc_mnu</code>, bucket file, dữ liệu trong <code>ntfc</code></span></div>
+      <div class="li frag"><i>✓</i><span>Access token còn hạn (≤ 5 phút) vẫn dùng được tới khi hết hạn</span></div>
+      <div class="li frag"><i>↺</i><span>Kích hoạt lại thì dùng được ngay, vì chưa có gì bị xoá</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 18 -->
+<section class="slide" data-title="Các kiểu xoá khác">
+  <div class="head enter"><div class="eyebrow">Q5 · xung quanh</div><h2>Thu hồi module, xoá data set, xoá user</h2></div>
+  <table class="enter" style="--d:1">
+    <thead><tr><th>Thao tác</th><th>Dữ liệu</th><th>Schema</th></tr></thead>
+    <tbody>
+      <tr class="frag"><td><b>Thu hồi module ACC</b></td><td><code>com_acc_mnu.use_flg = false</code>; tắt menu ở role SYS_ADMIN/DEFAULT; COM phát lại <code>tenant.module_granted</code> với danh sách module ít hơn</td><td><span class="pill ok">giữ</span> ACC không đọc <code>modules</code>. Đúng spec FR-011a: "giữ nguyên dữ liệu/schema"</td></tr>
+      <tr class="frag"><td><b>Xoá data set kế toán</b></td><td><code>purgePartition</code> xoá các dòng theo (<code>MEMB_BUSNPERS_NO</code>, <code>CORP_CODE</code>) + <code>DELETE SH_CORP_T</code></td><td><span class="pill ok">giữ</span> <code>acc_abc</code></td></tr>
+      <tr class="frag"><td><b>Xoá user</b></td><td>xoá cứng <code>saas_abc.com_usr</code> + <code>com_usr_role</code>; giữ dòng master ở <code>public.com_usr</code></td><td><span class="pill ok">giữ</span></td></tr>
+      <tr class="frag"><td><b>Xoá tenant admin</b></td><td><code>public.com_usr.del_flg = true</code> + vô hiệu dòng trong tenant</td><td><span class="pill ok">giữ</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note warn frag">Hệ quả lâu dài: schema và dữ liệu <b>tích tụ mãi</b> (ACC 595 bảng mỗi tenant), và chưa có quy trình xoá dữ liệu khi khách hàng yêu cầu.</p>
+</section>
+
+<!-- 19 -->
+<section class="slide" data-title="Nếu cần xoá hẳn">
+  <div class="head enter"><div class="eyebrow">Q5 · đề xuất, chưa có trong repo, cần team duyệt</div><h2>Runbook tối thiểu để xoá hẳn một tenant</h2></div>
+  <div class="steps">
+    <div class="st frag" style="--c:var(--warn)"><div class="n">1</div><div><b>Vô hiệu hoá trước</b><p>Chặn đăng nhập; đợi access token hết hạn (&gt; 5 phút).</p></div></div>
+    <div class="st frag" style="--c:var(--warn)"><div class="n">2</div><div><b>Backup riêng</b><p><code>pg_dump -Fc -n saas_abc</code> (DB COM) · <code>pg_dump -Fc -n acc_abc</code> (DB ACC) · cùng các dòng liên quan ở <code>public</code></p></div></div>
+    <div class="st frag" style="--c:var(--crit)"><div class="n">3</div><div><b>DB ACC</b><p><code>DROP SCHEMA acc_abc CASCADE</code>; dọn <code>consumed_events</code> nếu muốn tạo lại cùng mã</p></div></div>
+    <div class="st frag" style="--c:var(--crit)"><div class="n">4</div><div><b>DB COM</b><p><code>DROP SCHEMA saas_abc CASCADE</code>; xoá dòng theo <code>co_cd</code>/<code>co_id</code> ở <code>public</code> và <code>ntfc</code></p></div></div>
+    <div class="st frag" style="--c:var(--crit)"><div class="n">5</div><div><b>File service</b><p>Xoá bucket và folder của tenant</p></div></div>
+    <div class="st frag" style="--c:var(--warn)"><div class="n">!</div><div><b>Danh sách bảng ở bước 4 chưa đầy đủ</b><p>Trước khi làm, truy vấn mọi bảng có cột <code>co_cd</code> / <code>co_id</code> trong <code>public</code> và <code>ntfc</code>.</p></div></div>
+  </div>
+</section>
+
+<!-- 20 -->
+<section class="slide" data-title="Rủi ro">
+  <div class="head enter"><div class="eyebrow">Tổng hợp</div><h2>Rủi ro cần đưa lên team</h2></div>
+  <div class="risks">
+    <div class="risk frag"><span class="pill crit">Cao</span><div><b>acc-bff không kiểm quyền theo menu/nút</b> <span class="pill info">suy luận</span><p>Role chỉ có tác dụng ở giao diện đối với module ACC.</p></div></div>
+    <div class="risk frag"><span class="pill crit">Cao</span><div><b>Migration tự chạy trên prod, không backup ngay trước</b><p>Lỗi thì container khởi động lại liên tục; bản backup gần nhất là từ nửa đêm.</p></div></div>
+    <div class="risk frag"><span class="pill warn">Trung bình</span><div><b>Không có xoá tenant, dữ liệu tích tụ</b><p>Chưa có quy trình xoá dữ liệu theo yêu cầu khách hàng.</p></div></div>
+    <div class="risk frag"><span class="pill warn">Trung bình</span><div><b>ACC tạo schema cho mọi tenant; consumer không có DLT</b><p>Có schema thừa ở tenant không mua ACC, và có thể thiếu schema mà không ai biết.</p></div></div>
+    <div class="risk frag"><span class="pill warn">Trung bình</span><div><b>COM: cả lô migration chung một transaction qua mọi <code>saas_*</code></b><p>Số tenant lớn thì giữ lock lâu lúc deploy.</p></div></div>
+    <div class="risk frag"><span class="pill warn">Trung bình</span><div><b>Ba nơi phải sửa, đều làm tay</b><p>Migration, template trong DB, file SQL. Dễ lệch; một số migration viết cứng danh sách schema.</p></div></div>
+    <div class="risk frag"><span class="pill ok">Thấp</span><div><b>Tài liệu cũ, tag image trôi theo branch, timestamp migration trùng</b><p>README hai service, <code>com-event-outbox.md</code>; image <code>:prod</code> không ghim version.</p></div></div>
+  </div>
+</section>
+
+<!-- 21 -->
+<section class="slide" data-title="Checklist">
+  <div class="head enter"><div class="eyebrow">Mang về dùng</div><h2>Checklist cho PR có thay đổi DB</h2></div>
+  <div class="checks">
+    <div class="ck frag"><i></i><span>Entity đã sửa</span></div>
+    <div class="ck frag"><i></i><span>Migration lặp mọi schema tenant <b>và</b> template</span></div>
+    <div class="ck frag"><i></i><span>DDL idempotent: <code>IF NOT EXISTS</code> / <code>to_regclass</code>, chạy lại không lỗi</span></div>
+    <div class="ck frag"><i></i><span><code>scripts/saas_template_*.sql</code> sửa cùng PR</span></div>
+    <div class="ck frag"><i></i><span>Tenant mới cần dữ liệu → có bước seed</span></div>
+    <div class="ck frag"><i></i><span>ACC: <code>PROVISION_SPECS</code>, danh sách purge, trigger</span></div>
+    <div class="ck frag"><i></i><span>Chỉ cộng thêm: cột cho phép null hoặc có default; không đổi tên hay xoá cột cùng lúc với code mới</span></div>
+    <div class="ck frag"><i></i><span>Ước lượng thời gian trên prod = số tenant × số bảng bị ảnh hưởng</span></div>
+    <div class="ck frag"><i></i><span>Chạy thử trên UAT; <code>migration:show</code> trước và sau</span></div>
+    <div class="ck frag"><i></i><span>Backup DB ngay trước khi deploy lên prod</span></div>
+  </div>
+  <p class="note frag">Bản ghi chú đầy đủ kèm <code>file:line</code>: <code>notes/com-architecture/tenant-schema-lifecycle.md</code>. Luồng tạo tenant phía COM chi tiết: <code>tenant-provisioning.md</code>.</p>
+</section>
+
+</div></div>
+
+<div class="progress" id="progress"></div>
+<nav class="controls" aria-label="Điều khiển trình chiếu">
+  <button id="prev" aria-label="Lùi">←</button>
+  <button id="next" aria-label="Tiếp">→</button>
+  <span class="count" id="count">1 / 1</span>
+  <button id="play" aria-pressed="false" aria-label="Tự chạy">▶ Tự chạy</button>
+  <button id="all" aria-label="Hiện toàn bộ slide này">Hiện hết</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="hint">← → Space · A · P · F</span>
+  <button id="fs" aria-label="Toàn màn hình">⛶</button>
+</nav>
+
+<script>
+(function () {
+  const stage = document.getElementById('stage');
+  const slides = Array.from(stage.querySelectorAll('.slide'));
+  let cur = 0, timer = null;
+
+  document.querySelectorAll('.seq').forEach(function (seq) {
+    const parts = seq.dataset.parts.split('|').map(function (p) { const a = p.split(':'); return { name: a[0], c: 'var(--' + a[1] + ')' }; });
+    const n = parts.length;
+    const msgs = Array.from(seq.querySelectorAll('.msg'));
+    seq.innerHTML = '';
+    seq.style.setProperty('--n', n);
+    const head = document.createElement('div'); head.className = 'seq-head';
+    parts.forEach(function (p) { const d = document.createElement('div'); d.className = 'p'; d.style.setProperty('--c', p.c); d.textContent = p.name; head.appendChild(d); });
+    seq.appendChild(head);
+    const body = document.createElement('div'); body.className = 'seq-body';
+    const center = function (i) { return (i + 0.5) / n * 100; };
+    parts.forEach(function (p, i) { const l = document.createElement('div'); l.className = 'lifeline'; l.style.left = center(i) + '%'; body.appendChild(l); });
+    msgs.forEach(function (m) {
+      const f = +m.dataset.f, t = +m.dataset.t, kind = m.dataset.k || 'call';
+      const row = document.createElement('div'); row.className = 'seq-row frag' + (m.classList.contains('bad') ? ' bad' : '');
+      const c = parts[f].c;
+      if (f === t) {
+        const loop = document.createElement('div'); loop.className = 'selfloop'; loop.style.left = center(f) + '%'; loop.style.setProperty('--c', c);
+        const lb = document.createElement('div'); lb.className = 'selflb'; lb.innerHTML = m.innerHTML;
+        if (center(f) > 60) { lb.style.right = 'calc(' + (100 - center(f)) + '% + 10px)'; loop.style.transform = 'scaleX(-1)'; loop.style.transformOrigin = 'left'; }
+        else { lb.style.left = 'calc(' + center(f) + '% + 32px)'; }
+        row.appendChild(loop); row.appendChild(lb);
+      } else {
+        const a = document.createElement('div');
+        a.className = 'arrow' + (t < f ? ' rtl' : '') + (kind === 'ret' ? ' ret' : '');
+        a.style.setProperty('--c', c);
+        a.style.left = Math.min(center(f), center(t)) + '%';
+        a.style.width = Math.abs(center(t) - center(f)) + '%';
+        a.innerHTML = '<div class="ln"></div><div class="hd"></div><div class="lb"></div>';
+        a.querySelector('.lb').innerHTML = m.innerHTML;
+        row.appendChild(a);
+      }
+      body.appendChild(row);
+    });
+    seq.appendChild(body);
+  });
+
+  slides.forEach(function (s, i) { const no = document.createElement('div'); no.className = 'slide-no'; no.textContent = (i + 1) + ' / ' + slides.length; s.appendChild(no); });
+
+  function frags(s) { return Array.from(s.querySelectorAll('.frag')); }
+  function show(i, revealAll) {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function (s, k) { s.classList.toggle('active', k === cur); });
+    frags(slides[cur]).forEach(function (f) { f.classList.toggle('on', !!revealAll); });
+    document.getElementById('count').textContent = (cur + 1) + ' / ' + slides.length;
+    document.getElementById('ttl').textContent = slides[cur].dataset.title || '';
+    document.getElementById('progress').style.width = ((cur + 1) / slides.length * 100) + '%';
+    try { history.replaceState(null, '', '#' + (cur + 1)); } catch (e) {}
+  }
+  function next() {
+    const hidden = frags(slides[cur]).filter(function (f) { return !f.classList.contains('on'); });
+    if (hidden.length) { hidden[0].classList.add('on'); return true; }
+    if (cur < slides.length - 1) { show(cur + 1, false); return true; }
+    return false;
+  }
+  function prev() { if (cur > 0) show(cur - 1, true); }
+  function revealAll() { frags(slides[cur]).forEach(function (f) { f.classList.add('on'); }); }
+  function setPlay(on) {
+    const btn = document.getElementById('play');
+    if (timer) { clearInterval(timer); timer = null; }
+    if (on) { timer = setInterval(function () { if (!next()) setPlay(false); }, 1700); }
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.textContent = on ? '❚❚ Dừng' : '▶ Tự chạy';
+  }
+  function fullscreen() {
+    if (!document.fullscreenElement) { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); }
+    else if (document.exitFullscreen) document.exitFullscreen();
+  }
+  function fit() { stage.style.setProperty('--s', Math.min(window.innerWidth / 1300, (window.innerHeight - 52) / 740)); }
+
+  document.getElementById('next').onclick = function () { setPlay(false); next(); };
+  document.getElementById('prev').onclick = function () { setPlay(false); prev(); };
+  document.getElementById('all').onclick = revealAll;
+  document.getElementById('play').onclick = function () { setPlay(!timer); };
+  document.getElementById('fs').onclick = fullscreen;
+  stage.addEventListener('click', function () { setPlay(false); next(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); setPlay(false); next(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); setPlay(false); prev(); }
+    else if (k === 'Home') show(0, false);
+    else if (k === 'End') show(slides.length - 1, true);
+    else if (k === 'a' || k === 'A') revealAll();
+    else if (k === 'p' || k === 'P') setPlay(!timer);
+    else if (k === 'f' || k === 'F') fullscreen();
+  });
+  window.addEventListener('resize', fit);
+  fit();
+  const h = parseInt((location.hash || '').slice(1), 10);
+  show(Number.isFinite(h) ? h - 1 : 0, false);
+})();
+</script>
+</body>
+</html>
